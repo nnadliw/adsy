@@ -1,5 +1,5 @@
 import { eq, ne, and, sql, desc, asc, getTableColumns } from "drizzle-orm";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import { db } from "@/db/client";
 import { auditLogs } from "@/db/schema/audit";
@@ -11,6 +11,7 @@ import {
 } from "@/db/schema/master-data";
 import { ApplicationError } from "@/lib/errors";
 import { mappingsOverlap } from "@/modules/attribution/domain/overlap";
+import { getAdvisoryLockId } from "@/modules/attribution/infrastructure/locks";
 import type { ExactSignature } from "@/modules/attribution/domain/signature";
 import type {
   AdAccountRecord,
@@ -38,11 +39,6 @@ function writeAudit(
     entityId,
     metadata: audit.metadata,
   });
-}
-
-function getAdvisoryLockId(landingPageId: string): [number, number] {
-  const hash = createHash("sha256").update(landingPageId).digest();
-  return [hash.readInt32LE(0), hash.readInt32LE(4)];
 }
 
 async function validateOverlapAndLock(
