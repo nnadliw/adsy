@@ -8,6 +8,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  jsonb,
 } from "drizzle-orm/pg-core";
 
 import { users } from "@/db/schema/auth";
@@ -60,6 +61,9 @@ export const importBatches = pgTable(
     unchangedCount: integer("unchanged_count").notNull().default(0),
     staleCount: integer("stale_count").notNull().default(0),
     conflictCount: integer("conflict_count").notNull().default(0),
+
+    // Staged Parser Output
+    stagedData: jsonb("staged_data"),
 
     ...timestamps,
   },

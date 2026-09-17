@@ -228,7 +228,10 @@ export function parseWebsiteWorkbook(buffer: Uint8Array): WorkbookParserResult {
                 content: utmRow["UTM Content"],
                 id: utmRow["UTM ID"],
               },
-              sourceProgram: headerIndices["Program"] !== undefined ? String(row[headerIndices["Program"]] ?? "").trim() || null : null,
+              sourceProgram:
+                headerIndices["Program"] !== undefined
+                  ? String(row[headerIndices["Program"]] ?? "").trim() || null
+                  : null,
               sourceRowNumber: i + 1,
               sourceExportTimestamp: result.sourceExportTimestamp,
               importBatchId: "", // Assigned by service layer
