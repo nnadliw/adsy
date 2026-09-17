@@ -14,6 +14,8 @@ import {
   buildExactSignature,
   type ExactSignatureInput,
 } from "../attribution/domain/signature";
+import { mappingsOverlap } from "../attribution/domain/overlap";
+import { ApplicationError } from "@/lib/errors";
 
 // Mock repository for testing business logic
 class MockRepository implements MasterDataRepository {
@@ -161,15 +163,42 @@ class MockRepository implements MasterDataRepository {
   }
   async createAttributionMapping(
     metaCampaignId: string,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    signature: any,
+    signature: import("../attribution/domain/signature").ExactSignature,
     status: EntityStatus,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     audit?: AuditWrite,
   ) {
+    const mc = this.metaCampaigns.find((c) => c.id === metaCampaignId);
+    if (!mc) throw new Error("not found");
+
+    if (status === "ACTIVE") {
+      for (const m of this.mappings) {
+        if (
+          m.status === "ACTIVE" &&
+          m.landingPageId === mc.landingPageId &&
+          mappingsOverlap(
+            { landingPageId: mc.landingPageId, signature },
+            {
+              landingPageId: m.landingPageId,
+              signature:
+                m.signature as unknown as import("../attribution/domain/signature").ExactSignature,
+            },
+          )
+        ) {
+          throw new ApplicationError({
+            code: "ATTRIBUTION_MAPPING_OVERLAP",
+            message:
+              "Konfigurasi atribusi tumpang tindih dengan mapping yang sudah ada.",
+            status: 409,
+          });
+        }
+      }
+    }
+
     const m = {
       id: crypto.randomUUID(),
       metaCampaignId,
+      landingPageId: mc.landingPageId,
       signature,
       status,
       createdAt: new Date(),
@@ -180,13 +209,20 @@ class MockRepository implements MasterDataRepository {
   }
   async updateAttributionMapping(
     id: string,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars
-    signature: any,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    signature: import("../attribution/domain/signature").ExactSignature,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     audit?: AuditWrite,
   ) {
     const idx = this.mappings.findIndex((a) => a.id === id);
-    this.mappings[idx] = { ...this.mappings[idx], signature };
+    this.mappings[idx] = {
+      ...this.mappings[idx],
+      signature:
+        signature as unknown as import("../attribution/domain/signature").ExactSignatureInput & {
+          readonly hash: string;
+          readonly normalizationVersion: number;
+        },
+    };
     return this.mappings[idx];
   }
   async setAttributionMappingStatus(id: string, status: EntityStatus) {
@@ -309,7 +345,7 @@ describe("Master Data Service", () => {
           signature: signature as unknown as ExactSignatureInput,
           status: "ACTIVE",
         }),
-      ).rejects.toThrow(/sudah digunakan oleh mapping aktif lain/);
+      ).rejects.toThrow(/tumpang tindih dengan mapping yang sudah ada/);
     });
 
     it("inactive mapping does not create an active-signature conflict", async () => {

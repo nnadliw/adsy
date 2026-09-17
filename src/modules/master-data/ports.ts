@@ -81,10 +81,7 @@ export interface MasterDataRepository {
     metaCampaignId: string,
   ): Promise<readonly AttributionMappingRecord[]>;
   getAttributionMapping(id: string): Promise<AttributionMappingRecord | null>;
-  findActiveMappingByHash(
-    signatureHash: string,
-    excludeId?: string,
-  ): Promise<AttributionMappingRecord | null>;
+
   createAttributionMapping(
     metaCampaignId: string,
     signature: ExactSignature,

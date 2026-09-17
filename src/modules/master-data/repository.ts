@@ -1,5 +1,5 @@
 import { eq, ne, and, sql, desc, asc, getTableColumns } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 
 import { db } from "@/db/client";
 import { auditLogs } from "@/db/schema/audit";
@@ -10,6 +10,7 @@ import {
   metaCampaigns,
 } from "@/db/schema/master-data";
 import { ApplicationError } from "@/lib/errors";
+import { mappingsOverlap } from "@/modules/attribution/domain/overlap";
 import type { ExactSignature } from "@/modules/attribution/domain/signature";
 import type {
   AdAccountRecord,
@@ -37,6 +38,63 @@ function writeAudit(
     entityId,
     metadata: audit.metadata,
   });
+}
+
+function getAdvisoryLockId(landingPageId: string): [number, number] {
+  const hash = createHash("sha256").update(landingPageId).digest();
+  return [hash.readInt32LE(0), hash.readInt32LE(4)];
+}
+
+async function validateOverlapAndLock(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  landingPageId: string,
+  candidateSignature: ExactSignature,
+  excludeMappingId?: string,
+) {
+  const [lock1, lock2] = getAdvisoryLockId(landingPageId);
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(${lock1}, ${lock2})`);
+
+  const active = await tx
+    .select()
+    .from(attributionMappings)
+    .where(
+      and(
+        eq(attributionMappings.landingPageId, landingPageId),
+        eq(attributionMappings.status, "ACTIVE"),
+      ),
+    );
+
+  for (const mapping of active) {
+    if (excludeMappingId && mapping.id === excludeMappingId) continue;
+
+    const existingMapping = {
+      landingPageId: mapping.landingPageId,
+      signature: {
+        fields:
+          mapping.signatureFields as unknown as readonly import("@/modules/attribution/domain/signature").UtmField[],
+        raw: mapping.rawSignature as unknown as import("@/modules/attribution/domain/signature").RawUtmSignature,
+        normalized:
+          mapping.normalizedSignature as unknown as import("@/modules/attribution/domain/signature").NormalizedUtmSignature,
+        hash: mapping.signatureHash,
+        normalizationVersion: mapping.normalizationVersion,
+        utmCampaignCaseInsensitive: mapping.utmCampaignCaseInsensitive,
+      },
+    };
+
+    if (
+      mappingsOverlap(
+        { landingPageId, signature: candidateSignature },
+        existingMapping,
+      )
+    ) {
+      throw new ApplicationError({
+        code: "ATTRIBUTION_MAPPING_OVERLAP",
+        message:
+          "Konfigurasi atribusi tumpang tindih dengan mapping yang sudah ada.",
+        status: 409,
+      });
+    }
+  }
 }
 
 export class DrizzleMasterDataRepository implements MasterDataRepository {
@@ -366,44 +424,6 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
     };
   }
 
-  async findActiveMappingByHash(
-    signatureHash: string,
-    excludeId?: string,
-  ): Promise<AttributionMappingRecord | null> {
-    const query = db
-      .select()
-      .from(attributionMappings)
-      .where(
-        excludeId
-          ? and(
-              eq(attributionMappings.signatureHash, signatureHash),
-              eq(attributionMappings.status, "ACTIVE"),
-              ne(attributionMappings.id, excludeId),
-            )
-          : and(
-              eq(attributionMappings.signatureHash, signatureHash),
-              eq(attributionMappings.status, "ACTIVE"),
-            ),
-      );
-    const [r] = await query;
-    if (!r) return null;
-    return {
-      id: r.id,
-      metaCampaignId: r.metaCampaignId,
-      landingPageId: r.landingPageId,
-      status: r.status,
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt,
-      signature: {
-        fields: r.signatureFields,
-        values: r.rawSignature,
-        hash: r.signatureHash,
-        normalizationVersion: r.normalizationVersion,
-        utmCampaignCaseInsensitive: r.utmCampaignCaseInsensitive,
-      },
-    };
-  }
-
   async createAttributionMapping(
     metaCampaignId: string,
     signature: ExactSignature,
@@ -421,6 +441,10 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
           code: "NOT_FOUND",
           message: "Meta Campaign tidak ditemukan.",
         });
+      }
+
+      if (status === "ACTIVE") {
+        await validateOverlapAndLock(tx, campaign.landingPageId, signature);
       }
 
       const [r] = await tx
@@ -466,6 +490,25 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
     audit: AuditWrite,
   ): Promise<AttributionMappingRecord> {
     return db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({
+          landingPageId: attributionMappings.landingPageId,
+          status: attributionMappings.status,
+        })
+        .from(attributionMappings)
+        .where(eq(attributionMappings.id, id));
+
+      if (!current) {
+        throw new ApplicationError({
+          code: "NOT_FOUND",
+          message: "Attribution Mapping tidak ditemukan.",
+        });
+      }
+
+      if (current.status === "ACTIVE") {
+        await validateOverlapAndLock(tx, current.landingPageId, signature, id);
+      }
+
       const [r] = await tx
         .update(attributionMappings)
         .set({
@@ -506,6 +549,42 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
     audit: AuditWrite,
   ): Promise<AttributionMappingRecord> {
     return db.transaction(async (tx) => {
+      if (status === "ACTIVE") {
+        const [current] = await tx
+          .select({
+            landingPageId: attributionMappings.landingPageId,
+            signatureFields: attributionMappings.signatureFields,
+            rawSignature: attributionMappings.rawSignature,
+            normalizedSignature: attributionMappings.normalizedSignature,
+            signatureHash: attributionMappings.signatureHash,
+            normalizationVersion: attributionMappings.normalizationVersion,
+            utmCampaignCaseInsensitive:
+              attributionMappings.utmCampaignCaseInsensitive,
+          })
+          .from(attributionMappings)
+          .where(eq(attributionMappings.id, id));
+
+        if (!current) {
+          throw new ApplicationError({
+            code: "NOT_FOUND",
+            message: "Attribution Mapping tidak ditemukan.",
+          });
+        }
+
+        const signature: ExactSignature = {
+          fields:
+            current.signatureFields as unknown as readonly import("@/modules/attribution/domain/signature").UtmField[],
+          raw: current.rawSignature as unknown as import("@/modules/attribution/domain/signature").RawUtmSignature,
+          normalized:
+            current.normalizedSignature as unknown as import("@/modules/attribution/domain/signature").NormalizedUtmSignature,
+          hash: current.signatureHash,
+          normalizationVersion: current.normalizationVersion,
+          utmCampaignCaseInsensitive: current.utmCampaignCaseInsensitive,
+        };
+
+        await validateOverlapAndLock(tx, current.landingPageId, signature, id);
+      }
+
       const [r] = await tx
         .update(attributionMappings)
         .set({

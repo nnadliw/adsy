@@ -34,7 +34,7 @@ export interface ExactSignature {
   readonly utmCampaignCaseInsensitive: boolean;
 }
 
-function normalizeValue(
+export function normalizeValue(
   field: UtmField,
   rawValue: string | undefined,
   utmCampaignCaseInsensitive: boolean,

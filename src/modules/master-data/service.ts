@@ -245,12 +245,6 @@ export class MasterDataService {
     }
 
     const signature = buildExactSignature(input.signature);
-    if (
-      input.status === "ACTIVE" &&
-      (await this.repository.findActiveMappingByHash(signature.hash))
-    ) {
-      throw this.mappingConflict();
-    }
 
     return this.repository.createAttributionMapping(
       input.metaCampaignId,
@@ -275,12 +269,6 @@ export class MasterDataService {
     if (!current) throw entityNotFound("Attribution Mapping");
 
     const signature = buildExactSignature(signatureInput);
-    if (
-      current.status === "ACTIVE" &&
-      (await this.repository.findActiveMappingByHash(signature.hash, id))
-    ) {
-      throw this.mappingConflict();
-    }
 
     return this.repository.updateAttributionMapping(
       id,
@@ -307,16 +295,6 @@ export class MasterDataService {
     const current = await this.repository.getAttributionMapping(id);
     if (!current) throw entityNotFound("Attribution Mapping");
 
-    if (
-      status === "ACTIVE" &&
-      (await this.repository.findActiveMappingByHash(
-        current.signature.hash,
-        id,
-      ))
-    ) {
-      throw this.mappingConflict();
-    }
-
     const verb = status === "ACTIVE" ? "activate" : "deactivate";
     return this.repository.setAttributionMappingStatus(
       id,
@@ -338,14 +316,5 @@ export class MasterDataService {
     if (!(await this.repository.getLandingPage(landingPageId))) {
       throw entityNotFound("Landing Page");
     }
-  }
-
-  private mappingConflict(): ApplicationError {
-    return new ApplicationError({
-      code: "ACTIVE_ATTRIBUTION_MAPPING_CONFLICT",
-      message:
-        "Exact UTM signature tersebut sudah digunakan oleh mapping aktif lain.",
-      status: 409,
-    });
   }
 }
