@@ -15,6 +15,13 @@
       "when": 1789636275527,
       "tag": "0001_groovy_solo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1789639053678,
+      "tag": "0002_youthful_chamber",
+      "breakpoints": true
     }
   ]
 }

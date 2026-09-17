@@ -161,7 +161,7 @@ class MockRepository implements MasterDataRepository {
   }
   async createAttributionMapping(
     metaCampaignId: string,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     signature: any,
     status: EntityStatus,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -178,10 +178,11 @@ class MockRepository implements MasterDataRepository {
     this.mappings.push(m as unknown as AttributionMappingRecord);
     return m as unknown as AttributionMappingRecord;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars
   async updateAttributionMapping(
     id: string,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars
     signature: any,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     audit?: AuditWrite,
   ) {
     const idx = this.mappings.findIndex((a) => a.id === id);
