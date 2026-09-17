@@ -1,0 +1,6 @@
+.next
+node_modules
+coverage
+drizzle/meta
+PRD_Ads_Tracker_V1.md
+pnpm-lock.yaml

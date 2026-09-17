@@ -1,0 +1,26 @@
+# dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
+
+# test output
+coverage/
+playwright-report/
+test-results/
+
+# local environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# tooling
+*.tsbuildinfo
+.eslintcache
+.DS_Store
+Thumbs.db
+
+# local uploads and generated artifacts
+storage/
