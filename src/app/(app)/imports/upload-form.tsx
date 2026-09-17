@@ -2,6 +2,10 @@
 
 import { useActionState } from "react";
 import { uploadWebsiteWorkbookAction } from "./(actions)/upload";
+import {
+  REQUIRED_HEADERS,
+  UTM_HEADERS,
+} from "@/modules/imports/domain/workbook-parser";
 
 interface LandingPage {
   id: string;
@@ -24,6 +28,25 @@ export function UploadForm({ landingPages }: { landingPages: LandingPage[] }) {
           {state.error}
         </div>
       )}
+
+      <div className="bg-slate-50 border border-slate-200 rounded-md p-4 text-sm text-slate-700">
+        <h3 className="font-semibold mb-2">Panduan Format File (.xlsx)</h3>
+        <p className="mb-2">
+          Pastikan file berisi kolom header berikut (harus sama persis):
+        </p>
+        <ul className="list-disc list-inside space-y-1 text-slate-600">
+          {REQUIRED_HEADERS.map((h) => (
+            <li key={h}>
+              <strong>{h}</strong>
+            </li>
+          ))}
+          <li>{UTM_HEADERS.join(", ")} (Opsional)</li>
+        </ul>
+        <p className="mt-2 text-xs text-slate-500">
+          File juga harus memiliki informasi{" "}
+          <strong>Data Download: [waktu]</strong> pada baris awal.
+        </p>
+      </div>
 
       <div className="space-y-2">
         <label

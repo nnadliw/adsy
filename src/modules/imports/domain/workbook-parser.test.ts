@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseWebsiteWorkbook } from "./workbook-parser";
+import {
+  parseWebsiteWorkbook,
+  REQUIRED_HEADERS,
+  UTM_HEADERS,
+} from "./workbook-parser";
 import * as XLSX from "xlsx";
 
 function createBuffer(rows: unknown[][]): Uint8Array {
@@ -304,5 +308,27 @@ describe("Workbook Parser Contract Tests", () => {
     const result1 = parseWebsiteWorkbook(buffer);
     const result2 = parseWebsiteWorkbook(buffer);
     expect(result1).toEqual(result2); // Strictly deterministic
+  });
+});
+
+describe("Workbook Parser UI Contract", () => {
+  it("exports exact required headers for UI guidance", () => {
+    expect(REQUIRED_HEADERS).toEqual([
+      "Invoice ID",
+      "Total",
+      "Payment Status",
+      "Date",
+    ]);
+  });
+
+  it("exports exact UTM headers for UI guidance", () => {
+    expect(UTM_HEADERS).toEqual([
+      "UTM Source",
+      "UTM Medium",
+      "UTM Campaign",
+      "UTM Term",
+      "UTM Content",
+      "UTM ID",
+    ]);
   });
 });

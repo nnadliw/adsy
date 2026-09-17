@@ -4,6 +4,10 @@ import {
   StagedDataSchema,
   ReconciliationOutcomesSchema,
 } from "@/modules/imports/domain/staging-schema";
+import {
+  getLifecycleLabel,
+  getOutcomeLabel,
+} from "@/modules/imports/presentation/labels";
 import Link from "next/link";
 import { ConfirmForm } from "./confirm-form";
 import { ImportQueriesService } from "@/modules/imports/application/queries";
@@ -115,7 +119,7 @@ export default async function BatchDetailPage({
                     : "bg-red-100 text-red-800"
               }`}
             >
-              {batch.status}
+              {getLifecycleLabel(batch.status)}
             </span>
           </div>
         </div>
@@ -190,7 +194,7 @@ export default async function BatchDetailPage({
           <>
             <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
               <div className="text-xs text-slate-500 font-semibold uppercase">
-                Inserted
+                {getOutcomeLabel("INSERTED")}
               </div>
               <div className="mt-1 text-xl font-bold text-green-600">
                 {batch.insertedCount}
@@ -198,7 +202,7 @@ export default async function BatchDetailPage({
             </div>
             <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
               <div className="text-xs text-slate-500 font-semibold uppercase">
-                Updated
+                {getOutcomeLabel("UPDATED")}
               </div>
               <div className="mt-1 text-xl font-bold text-blue-600">
                 {batch.updatedCount}
@@ -206,7 +210,7 @@ export default async function BatchDetailPage({
             </div>
             <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
               <div className="text-xs text-slate-500 font-semibold uppercase">
-                Unchanged
+                {getOutcomeLabel("UNCHANGED")}
               </div>
               <div className="mt-1 text-xl font-bold text-slate-600">
                 {batch.unchangedCount}
@@ -214,7 +218,7 @@ export default async function BatchDetailPage({
             </div>
             <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
               <div className="text-xs text-slate-500 font-semibold uppercase">
-                Stale
+                {getOutcomeLabel("STALE")}
               </div>
               <div className="mt-1 text-xl font-bold text-orange-600">
                 {batch.staleCount}
@@ -222,7 +226,7 @@ export default async function BatchDetailPage({
             </div>
             <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
               <div className="text-xs text-slate-500 font-semibold uppercase">
-                Conflict
+                {getOutcomeLabel("CONFLICT")}
               </div>
               <div className="mt-1 text-xl font-bold text-red-600">
                 {batch.conflictCount}
@@ -249,8 +253,19 @@ export default async function BatchDetailPage({
                   Revenue (Rp)
                 </th>
                 <th className="px-4 py-3 text-left font-semibold">
+                  UTM Source
+                </th>
+                <th className="px-4 py-3 text-left font-semibold">
+                  UTM Medium
+                </th>
+                <th className="px-4 py-3 text-left font-semibold">
                   UTM Campaign
                 </th>
+                <th className="px-4 py-3 text-left font-semibold">UTM Term</th>
+                <th className="px-4 py-3 text-left font-semibold">
+                  UTM Content
+                </th>
+                <th className="px-4 py-3 text-left font-semibold">UTM ID</th>
                 <th className="px-4 py-3 text-left font-semibold">Validasi</th>
                 {batch.status === "CONFIRMED" && (
                   <th className="px-4 py-3 text-left font-semibold">
@@ -294,10 +309,40 @@ export default async function BatchDetailPage({
                       : "-"}
                   </td>
                   <td
-                    className="px-4 py-3 truncate max-w-[200px]"
+                    className="px-4 py-3 truncate max-w-[150px]"
+                    title={row.rawUtmSource || ""}
+                  >
+                    {row.rawUtmSource || "-"}
+                  </td>
+                  <td
+                    className="px-4 py-3 truncate max-w-[150px]"
+                    title={row.rawUtmMedium || ""}
+                  >
+                    {row.rawUtmMedium || "-"}
+                  </td>
+                  <td
+                    className="px-4 py-3 truncate max-w-[150px]"
                     title={row.rawUtmCampaign || ""}
                   >
                     {row.rawUtmCampaign || "-"}
+                  </td>
+                  <td
+                    className="px-4 py-3 truncate max-w-[150px]"
+                    title={row.rawUtmTerm || ""}
+                  >
+                    {row.rawUtmTerm || "-"}
+                  </td>
+                  <td
+                    className="px-4 py-3 truncate max-w-[150px]"
+                    title={row.rawUtmContent || ""}
+                  >
+                    {row.rawUtmContent || "-"}
+                  </td>
+                  <td
+                    className="px-4 py-3 truncate max-w-[150px]"
+                    title={row.rawUtmId || ""}
+                  >
+                    {row.rawUtmId || "-"}
                   </td>
                   <td className="px-4 py-3 max-w-xs">
                     {row.isValid ? (
@@ -351,7 +396,7 @@ export default async function BatchDetailPage({
                           return (
                             <div className="flex flex-col gap-1">
                               <span className="text-red-600 font-medium text-xs">
-                                CONFLICT
+                                {getOutcomeLabel("CONFLICT")}
                               </span>
                               <span className="text-[10px] text-red-500 leading-tight">
                                 Waktu export source identik dengan data saat
@@ -365,7 +410,7 @@ export default async function BatchDetailPage({
                           return (
                             <div className="flex flex-col gap-1">
                               <span className="text-orange-600 font-medium text-xs">
-                                STALE
+                                {getOutcomeLabel("STALE")}
                               </span>
                               <span className="text-[10px] text-orange-500 leading-tight">
                                 Data yang diunggah lebih usang dari data saat
@@ -384,7 +429,7 @@ export default async function BatchDetailPage({
                           <span
                             className={`font-medium text-xs ${colorMap[res.outcome] || "text-slate-600"}`}
                           >
-                            {res.outcome}
+                            {getOutcomeLabel(res.outcome)}
                           </span>
                         );
                       })()}

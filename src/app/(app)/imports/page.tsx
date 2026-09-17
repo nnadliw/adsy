@@ -7,6 +7,7 @@ import { UploadForm } from "./upload-form";
 import { ImportQueriesService } from "@/modules/imports/application/queries";
 import { Pagination } from "@/components/ui/pagination";
 import Link from "next/link";
+import { getLifecycleLabel } from "@/modules/imports/presentation/labels";
 
 export default async function ImportWebsitePage({
   searchParams,
@@ -128,17 +129,17 @@ export default async function ImportWebsitePage({
                       <td className="px-4 py-3">
                         {batch.status === "CONFIRMED" && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                            CONFIRMED
+                            {getLifecycleLabel("CONFIRMED")}
                           </span>
                         )}
                         {batch.status === "PENDING_REVIEW" && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
-                            PENDING REVIEW
+                            {getLifecycleLabel("PENDING_REVIEW")}
                           </span>
                         )}
                         {batch.status === "ABORTED" && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">
-                            ABORTED
+                            {getLifecycleLabel("ABORTED")}
                           </span>
                         )}
                       </td>

@@ -32,8 +32,13 @@ export interface RejectedWorkbookRow {
   rawValues: Record<string, string>;
 }
 
-const REQUIRED_HEADERS = ["Invoice ID", "Total", "Payment Status", "Date"];
-const UTM_HEADERS = [
+export const REQUIRED_HEADERS = [
+  "Invoice ID",
+  "Total",
+  "Payment Status",
+  "Date",
+];
+export const UTM_HEADERS = [
   "UTM Source",
   "UTM Medium",
   "UTM Campaign",
