@@ -9,10 +9,18 @@ import {
   uniqueIndex,
   uuid,
   jsonb,
+  check,
+  foreignKey,
+  unique,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 import { users } from "@/db/schema/auth";
-import { landingPages } from "@/db/schema/master-data";
+import {
+  landingPages,
+  metaCampaigns,
+  attributionMappings,
+} from "@/db/schema/master-data";
 
 export const importBatchStatusEnum = pgEnum("import_batch_status", [
   "PENDING_REVIEW",
@@ -23,6 +31,18 @@ export const importBatchStatusEnum = pgEnum("import_batch_status", [
 export const websiteTransactionStatusEnum = pgEnum(
   "website_transaction_status",
   ["SUCCESS", "WAITING"],
+);
+
+export const transactionAttributionTriggerEnum = pgEnum(
+  "transaction_attribution_trigger",
+  [
+    "IMPORT_EVALUATION",
+    "MAPPING_CREATED",
+    "MAPPING_UPDATED",
+    "MAPPING_DEACTIVATED",
+    "TRANSACTION_UPDATED",
+    "MANUAL_REEVALUATION",
+  ],
 );
 
 const timestamps = {
@@ -104,16 +124,40 @@ export const websiteTransactions = pgTable(
       .notNull()
       .references(() => importBatches.id, { onDelete: "restrict" }),
 
+    metaCampaignId: uuid("meta_campaign_id").references(
+      () => metaCampaigns.id,
+      { onDelete: "restrict" },
+    ),
+    attributionMappingId: uuid("attribution_mapping_id"),
+
     ...timestamps,
   },
-  (table) => [
-    uniqueIndex("website_transactions_invoice_id_unique").on(table.invoiceId),
-    index("website_transactions_status_idx").on(table.status),
-    index("website_transactions_import_batch_idx").on(table.importBatchId),
-    index("website_transactions_transaction_date_idx").on(
-      table.transactionDate,
-    ),
-  ],
+  (table) => {
+    return [
+      uniqueIndex("website_transactions_invoice_id_unique").on(table.invoiceId),
+      index("website_transactions_status_idx").on(table.status),
+      index("website_transactions_import_batch_idx").on(table.importBatchId),
+      index("website_transactions_transaction_date_idx").on(
+        table.transactionDate,
+      ),
+      index("website_transactions_meta_campaign_idx").on(table.metaCampaignId),
+      index("website_transactions_mapping_idx").on(table.attributionMappingId),
+
+      foreignKey({
+        columns: [table.attributionMappingId, table.metaCampaignId],
+        foreignColumns: [
+          attributionMappings.id,
+          attributionMappings.metaCampaignId,
+        ],
+        name: "website_transactions_mapping_campaign_fk",
+      }).onDelete("restrict"),
+
+      check(
+        "website_transactions_attribution_state_check",
+        sql`(${table.metaCampaignId} IS NULL AND ${table.attributionMappingId} IS NULL) OR (${table.metaCampaignId} IS NOT NULL AND ${table.attributionMappingId} IS NOT NULL)`,
+      ),
+    ];
+  },
 );
 
 export const websiteTransactionVersions = pgTable(
@@ -152,9 +196,75 @@ export const websiteTransactionVersions = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [
-    index("website_transaction_versions_tx_idx").on(table.websiteTransactionId),
-    index("website_transaction_versions_batch_idx").on(table.importBatchId),
-    index("website_transaction_versions_created_at_idx").on(table.createdAt),
-  ],
+  (table) => {
+    return [
+      unique("website_transaction_versions_id_tx_unique").on(
+        table.id,
+        table.websiteTransactionId,
+      ),
+      index("website_transaction_versions_tx_idx").on(
+        table.websiteTransactionId,
+      ),
+      index("website_transaction_versions_batch_idx").on(table.importBatchId),
+      index("website_transaction_versions_created_at_idx").on(table.createdAt),
+    ];
+  },
+);
+
+export const transactionAttributionHistory = pgTable(
+  "transaction_attribution_history",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    websiteTransactionId: uuid("website_transaction_id").notNull(),
+    transactionVersionId: uuid("transaction_version_id").notNull(),
+    fromMetaCampaignId: uuid("from_meta_campaign_id").references(
+      () => metaCampaigns.id,
+      { onDelete: "restrict" },
+    ),
+    toMetaCampaignId: uuid("to_meta_campaign_id").references(
+      () => metaCampaigns.id,
+      { onDelete: "restrict" },
+    ),
+    attributionMappingId: uuid("attribution_mapping_id").references(
+      () => attributionMappings.id,
+      { onDelete: "restrict" },
+    ),
+    trigger: transactionAttributionTriggerEnum("trigger").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => {
+    return [
+      index("transaction_attribution_history_tx_idx").on(
+        table.websiteTransactionId,
+      ),
+      index("transaction_attribution_history_created_at_idx").on(
+        table.createdAt,
+      ),
+
+      foreignKey({
+        columns: [table.transactionVersionId, table.websiteTransactionId],
+        foreignColumns: [
+          websiteTransactionVersions.id,
+          websiteTransactionVersions.websiteTransactionId,
+        ],
+        name: "transaction_attribution_history_version_tx_fk",
+      }).onDelete("restrict"),
+
+      foreignKey({
+        columns: [table.attributionMappingId, table.toMetaCampaignId],
+        foreignColumns: [
+          attributionMappings.id,
+          attributionMappings.metaCampaignId,
+        ],
+        name: "transaction_attribution_history_mapping_campaign_fk",
+      }).onDelete("restrict"),
+
+      check(
+        "transaction_attribution_history_to_state_check",
+        sql`(${table.toMetaCampaignId} IS NULL AND ${table.attributionMappingId} IS NULL) OR (${table.toMetaCampaignId} IS NOT NULL AND ${table.attributionMappingId} IS NOT NULL)`,
+      ),
+    ];
+  },
 );

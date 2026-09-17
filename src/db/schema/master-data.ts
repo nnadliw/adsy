@@ -11,6 +11,8 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  foreignKey,
+  unique,
 } from "drizzle-orm/pg-core";
 
 import { users } from "@/db/schema/auth";
@@ -79,6 +81,10 @@ export const metaCampaigns = pgTable(
       table.adAccountId,
       sql`lower(${table.name})`,
     ),
+    unique("meta_campaigns_id_landing_page_unique").on(
+      table.id,
+      table.landingPageId,
+    ),
     index("meta_campaigns_ad_account_idx").on(table.adAccountId),
     index("meta_campaigns_landing_page_idx").on(table.landingPageId),
     index("meta_campaigns_status_idx").on(table.status),
@@ -89,9 +95,8 @@ export const attributionMappings = pgTable(
   "attribution_mappings",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    metaCampaignId: uuid("meta_campaign_id")
-      .notNull()
-      .references(() => metaCampaigns.id, { onDelete: "restrict" }),
+    metaCampaignId: uuid("meta_campaign_id").notNull(),
+    landingPageId: uuid("landing_page_id").notNull(),
     signatureFields: jsonb("signature_fields")
       .$type<readonly UtmField[]>()
       .notNull(),
@@ -113,18 +118,31 @@ export const attributionMappings = pgTable(
     }),
     ...timestamps,
   },
-  (table) => [
-    check(
-      "attribution_mappings_signature_fields_non_empty",
-      sql`jsonb_array_length(${table.signatureFields}) > 0`,
-    ),
-    uniqueIndex("attribution_mappings_active_signature_unique")
-      .on(table.signatureHash)
-      .where(sql`${table.status} = 'ACTIVE'`),
-    index("attribution_mappings_campaign_status_idx").on(
-      table.metaCampaignId,
-      table.status,
-    ),
-    index("attribution_mappings_signature_hash_idx").on(table.signatureHash),
-  ],
+  (table) => {
+    return [
+      // To allow the pointer-to-mapping DB check on websiteTransactions
+      unique("attribution_mappings_id_campaign_unique").on(
+        table.id,
+        table.metaCampaignId,
+      ),
+      foreignKey({
+        columns: [table.metaCampaignId, table.landingPageId],
+        foreignColumns: [metaCampaigns.id, metaCampaigns.landingPageId],
+        name: "attribution_mappings_campaign_lp_fk",
+      }).onDelete("restrict"),
+      check(
+        "attribution_mappings_signature_fields_non_empty",
+        sql`jsonb_array_length(${table.signatureFields}) > 0`,
+      ),
+      uniqueIndex("attribution_mappings_active_signature_unique")
+        .on(table.landingPageId, table.signatureHash)
+        .where(sql`${table.status} = 'ACTIVE'`),
+      index("attribution_mappings_campaign_status_idx").on(
+        table.metaCampaignId,
+        table.status,
+      ),
+      index("attribution_mappings_signature_hash_idx").on(table.signatureHash),
+      index("attribution_mappings_landing_page_idx").on(table.landingPageId),
+    ];
+  },
 );

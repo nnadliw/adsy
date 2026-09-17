@@ -27,6 +27,7 @@ export interface MetaCampaignListItem extends MetaCampaignRecord {
 export interface AttributionMappingRecord {
   readonly id: string;
   readonly metaCampaignId: string;
+  readonly landingPageId: string;
   readonly signature: ExactSignatureInput & {
     readonly hash: string;
     readonly normalizationVersion: number;

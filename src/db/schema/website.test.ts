@@ -5,6 +5,8 @@ import {
   websiteTransactions,
   websiteTransactionStatusEnum,
   websiteTransactionVersions,
+  transactionAttributionHistory,
+  transactionAttributionTriggerEnum,
 } from "./website";
 
 describe("website import schema constraints", () => {
@@ -52,5 +54,45 @@ describe("website import schema constraints", () => {
     expect(versionKeys).toContain("rawPaymentStatus");
     expect(versionKeys).toContain("rawUtmSource");
     expect(versionKeys).toContain("sourceExportTimestamp");
+  });
+});
+
+describe("Current Attribution Pointers", () => {
+  it("defines both pointer fields as nullable", () => {
+    expect(websiteTransactions.metaCampaignId.notNull).toBe(false);
+    expect(websiteTransactions.attributionMappingId.notNull).toBe(false);
+  });
+});
+
+describe("Transaction Attribution History", () => {
+  it("requires transaction version provenance", () => {
+    expect(transactionAttributionHistory.transactionVersionId.notNull).toBe(
+      true,
+    );
+  });
+
+  it("locks trigger enum to approved values", () => {
+    expect(transactionAttributionTriggerEnum.enumValues).toEqual([
+      "IMPORT_EVALUATION",
+      "MAPPING_CREATED",
+      "MAPPING_UPDATED",
+      "MAPPING_DEACTIVATED",
+      "TRANSACTION_UPDATED",
+      "MANUAL_REEVALUATION",
+    ]);
+  });
+
+  it("does not duplicate source payload", () => {
+    const keys = Object.keys(transactionAttributionHistory);
+    expect(keys).not.toContain("rawUtmSource");
+    expect(keys).not.toContain("revenue");
+    expect(keys).not.toContain("invoiceId");
+  });
+
+  it("contains no PII fields", () => {
+    const keys = Object.keys(transactionAttributionHistory);
+    expect(keys).not.toContain("email");
+    expect(keys).not.toContain("phone");
+    expect(keys).not.toContain("name");
   });
 });

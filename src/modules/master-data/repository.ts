@@ -9,6 +9,7 @@ import {
   landingPages,
   metaCampaigns,
 } from "@/db/schema/master-data";
+import { ApplicationError } from "@/lib/errors";
 import type { ExactSignature } from "@/modules/attribution/domain/signature";
 import type {
   AdAccountRecord,
@@ -326,6 +327,7 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
     return records.map((r) => ({
       id: r.id,
       metaCampaignId: r.metaCampaignId,
+      landingPageId: r.landingPageId,
       status: r.status,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
@@ -350,6 +352,7 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
     return {
       id: r.id,
       metaCampaignId: r.metaCampaignId,
+      landingPageId: r.landingPageId,
       status: r.status,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
@@ -387,6 +390,7 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
     return {
       id: r.id,
       metaCampaignId: r.metaCampaignId,
+      landingPageId: r.landingPageId,
       status: r.status,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
@@ -407,10 +411,23 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
     audit: AuditWrite,
   ): Promise<AttributionMappingRecord> {
     return db.transaction(async (tx) => {
+      const [campaign] = await tx
+        .select({ landingPageId: metaCampaigns.landingPageId })
+        .from(metaCampaigns)
+        .where(eq(metaCampaigns.id, metaCampaignId));
+
+      if (!campaign) {
+        throw new ApplicationError({
+          code: "NOT_FOUND",
+          message: "Meta Campaign tidak ditemukan.",
+        });
+      }
+
       const [r] = await tx
         .insert(attributionMappings)
         .values({
           metaCampaignId,
+          landingPageId: campaign.landingPageId,
           status,
           signatureFields: signature.fields,
           rawSignature: signature.raw,
@@ -428,6 +445,7 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
       return {
         id: r.id,
         metaCampaignId: r.metaCampaignId,
+        landingPageId: r.landingPageId,
         status: r.status,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
@@ -467,6 +485,7 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
       return {
         id: r.id,
         metaCampaignId: r.metaCampaignId,
+        landingPageId: r.landingPageId,
         status: r.status,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
@@ -501,6 +520,7 @@ export class DrizzleMasterDataRepository implements MasterDataRepository {
       return {
         id: r.id,
         metaCampaignId: r.metaCampaignId,
+        landingPageId: r.landingPageId,
         status: r.status,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
