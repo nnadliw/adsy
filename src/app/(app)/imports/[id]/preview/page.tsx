@@ -4,8 +4,12 @@ import { landingPages } from "@/db/schema/master-data";
 import { eq } from "drizzle-orm";
 import { getCurrentSession } from "@/modules/auth/session";
 import { redirect } from "next/navigation";
-import { StagedDataSchema } from "@/modules/imports/domain/staging-schema";
+import {
+  StagedDataSchema,
+  ReconciliationOutcomesSchema,
+} from "@/modules/imports/domain/staging-schema";
 import Link from "next/link";
+import { ConfirmForm } from "./confirm-form";
 
 export default async function PreviewBatchPage({
   params,
@@ -26,7 +30,7 @@ export default async function PreviewBatchPage({
     where: eq(importBatches.id, id),
   });
 
-  if (!batch || batch.status !== "PENDING_REVIEW") {
+  if (!batch) {
     redirect("/imports");
   }
 
@@ -77,13 +81,9 @@ export default async function PreviewBatchPage({
           >
             Cancel
           </Link>
-          <button
-            disabled
-            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md opacity-50 cursor-not-allowed"
-            title="Confirm operation is disabled in Checkpoint 3.3"
-          >
-            Confirm Import
-          </button>
+          {batch.status === "PENDING_REVIEW" && (
+            <ConfirmForm batchId={batch.id} />
+          )}
         </div>
       </div>
 
@@ -93,8 +93,14 @@ export default async function PreviewBatchPage({
             Status
           </div>
           <div className="mt-1 flex items-center gap-2">
-            <span className="inline-flex items-center rounded-full bg-yellow-100 px-2.5 py-0.5 text-xs font-medium text-yellow-800">
-              PENDING_REVIEW
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                batch.status === "CONFIRMED"
+                  ? "bg-green-100 text-green-800"
+                  : "bg-yellow-100 text-yellow-800"
+              }`}
+            >
+              {batch.status}
             </span>
           </div>
         </div>
@@ -148,6 +154,51 @@ export default async function PreviewBatchPage({
             {batch.rejectedCount}
           </div>
         </div>
+
+        {batch.status === "CONFIRMED" && (
+          <>
+            <div className="bg-white p-4 rounded-lg shadow-sm border">
+              <div className="text-xs text-slate-500 font-semibold uppercase">
+                Inserted
+              </div>
+              <div className="mt-1 text-xl font-bold text-green-600">
+                {batch.insertedCount}
+              </div>
+            </div>
+            <div className="bg-white p-4 rounded-lg shadow-sm border">
+              <div className="text-xs text-slate-500 font-semibold uppercase">
+                Updated
+              </div>
+              <div className="mt-1 text-xl font-bold text-blue-600">
+                {batch.updatedCount}
+              </div>
+            </div>
+            <div className="bg-white p-4 rounded-lg shadow-sm border">
+              <div className="text-xs text-slate-500 font-semibold uppercase">
+                Unchanged
+              </div>
+              <div className="mt-1 text-xl font-bold text-slate-600">
+                {batch.unchangedCount}
+              </div>
+            </div>
+            <div className="bg-white p-4 rounded-lg shadow-sm border">
+              <div className="text-xs text-slate-500 font-semibold uppercase">
+                Stale
+              </div>
+              <div className="mt-1 text-xl font-bold text-orange-600">
+                {batch.staleCount}
+              </div>
+            </div>
+            <div className="bg-white p-4 rounded-lg shadow-sm border">
+              <div className="text-xs text-slate-500 font-semibold uppercase">
+                Conflict
+              </div>
+              <div className="mt-1 text-xl font-bold text-red-600">
+                {batch.conflictCount}
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
@@ -170,6 +221,9 @@ export default async function PreviewBatchPage({
                 <th className="px-4 py-3 text-left font-semibold">
                   Validation
                 </th>
+                {batch.status === "CONFIRMED" && (
+                  <th className="px-4 py-3 text-left font-semibold">Result</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -230,6 +284,58 @@ export default async function PreviewBatchPage({
                       </div>
                     )}
                   </td>
+                  {batch.status === "CONFIRMED" && (
+                    <td className="px-4 py-3">
+                      {(() => {
+                        if (!row.isValid)
+                          return <span className="text-slate-400">-</span>;
+                        const parsedOutcomes =
+                          ReconciliationOutcomesSchema.safeParse(
+                            batch.reconciliationOutcomes,
+                          );
+                        if (!parsedOutcomes.success)
+                          return (
+                            <span
+                              className="text-red-500 font-bold"
+                              title="Malformed outcome data"
+                            >
+                              ERR
+                            </span>
+                          );
+                        const outcomes = parsedOutcomes.data;
+                        const res = outcomes.rows.find(
+                          (r) => r.sourceRowNumber === row.sourceRowNumber,
+                        );
+                        if (!res)
+                          return <span className="text-slate-400">-</span>;
+                        if (res.outcome === "CONFLICT") {
+                          return (
+                            <div className="flex flex-col gap-1">
+                              <span className="text-red-600 font-medium text-xs">
+                                {res.outcome}
+                              </span>
+                              <span className="text-[10px] text-red-500">
+                                {res.conflictReason}
+                              </span>
+                            </div>
+                          );
+                        }
+                        const colorMap: Record<string, string> = {
+                          INSERTED: "text-green-600",
+                          UPDATED: "text-blue-600",
+                          UNCHANGED: "text-slate-600",
+                          STALE: "text-orange-600",
+                        };
+                        return (
+                          <span
+                            className={`font-medium text-xs ${colorMap[res.outcome] || "text-slate-600"}`}
+                          >
+                            {res.outcome}
+                          </span>
+                        );
+                      })()}
+                    </td>
+                  )}
                 </tr>
               ))}
               {stagedData.rows.length === 0 && (

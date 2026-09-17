@@ -64,6 +64,7 @@ export const importBatches = pgTable(
 
     // Staged Parser Output
     stagedData: jsonb("staged_data"),
+    reconciliationOutcomes: jsonb("reconciliation_outcomes"),
 
     ...timestamps,
   },

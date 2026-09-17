@@ -32,3 +32,19 @@ export const StagedDataSchema = z.object({
 
 export type StagedData = z.output<typeof StagedDataSchema>;
 export type StagedDataInput = z.input<typeof StagedDataSchema>;
+
+export const ReconciliationOutcomeRowSchema = z.object({
+  sourceRowNumber: z.number(),
+  invoiceId: z.string(),
+  outcome: z.enum(["INSERTED", "UPDATED", "UNCHANGED", "STALE", "CONFLICT"]),
+  conflictReason: z.literal("EQUAL_TIMESTAMP_DIFFERENT_PAYLOAD").optional(),
+});
+
+export const ReconciliationOutcomesSchema = z.object({
+  version: z.literal(1),
+  rows: z.array(ReconciliationOutcomeRowSchema),
+});
+
+export type ReconciliationOutcomes = z.infer<
+  typeof ReconciliationOutcomesSchema
+>;
