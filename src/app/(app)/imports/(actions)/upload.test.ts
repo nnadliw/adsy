@@ -286,7 +286,7 @@ describe("uploadWebsiteWorkbookAction", () => {
     );
 
     await expect(uploadWebsiteWorkbookAction(null, formData1)).rejects.toThrow(
-      "REDIRECT:/imports/batch-1/preview",
+      "REDIRECT:/imports/batch-1",
     );
 
     // Upload 2 (same file content)
@@ -310,7 +310,7 @@ describe("uploadWebsiteWorkbookAction", () => {
     );
 
     await expect(uploadWebsiteWorkbookAction(null, formData2)).rejects.toThrow(
-      "REDIRECT:/imports/batch-2/preview",
+      "REDIRECT:/imports/batch-2",
     );
 
     // the actual distinct mock store calls have run!

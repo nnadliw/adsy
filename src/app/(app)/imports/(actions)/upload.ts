@@ -182,5 +182,5 @@ export async function uploadWebsiteWorkbookAction(
     return { error: "Failed to create import batch record" };
   }
 
-  redirect(`/imports/${batchId}/preview`);
+  redirect(`/imports/${batchId}`);
 }

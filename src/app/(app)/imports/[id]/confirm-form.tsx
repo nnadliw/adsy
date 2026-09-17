@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect } from "react";
-import { confirmWebsiteImportAction } from "../../(actions)/confirm";
+import { confirmWebsiteImportAction } from "../(actions)/confirm";
 import { useRouter } from "next/navigation";
 
 export function ConfirmForm({ batchId }: { batchId: string }) {
@@ -39,19 +39,21 @@ export function ConfirmForm({ batchId }: { batchId: string }) {
   }, [state?.success, router]);
 
   return (
-    <form action={action} className="inline-block">
-      <button
-        type="submit"
-        disabled={pending}
-        className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {pending ? "Confirming..." : "Confirm Import"}
-      </button>
+    <div className="relative inline-block">
+      <form action={action} className="inline-flex items-center">
+        <button
+          type="submit"
+          disabled={pending}
+          className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm"
+        >
+          {pending ? "Memproses..." : "Konfirmasi Import"}
+        </button>
+      </form>
       {state?.error && (
-        <div className="mt-2 text-sm text-red-600 font-medium">
-          {state.error}
+        <div className="absolute right-0 top-full mt-2 w-64 p-3 text-sm text-red-800 bg-red-100 border border-red-200 rounded-md shadow-sm z-10 break-words">
+          <strong>Gagal:</strong> {state.error}
         </div>
       )}
-    </form>
+    </div>
   );
 }

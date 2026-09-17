@@ -11,7 +11,7 @@ describe("LocalDiskWorkbookStorage", () => {
   afterAll(async () => {
     // Cleanup generated keys
     for (const key of createdKeys) {
-      await storage.remove(key as any);
+      await storage.remove(key as unknown as never);
     }
   });
 
@@ -45,8 +45,8 @@ describe("LocalDiskWorkbookStorage", () => {
   });
 
   it("prevents path traversal during remove", async () => {
-    await expect(storage.remove("../../../etc/passwd" as any)).rejects.toThrow(
-      "Invalid storage key format",
-    );
+    await expect(
+      storage.remove("../../../etc/passwd" as unknown as never),
+    ).rejects.toThrow("Invalid storage key format");
   });
 });

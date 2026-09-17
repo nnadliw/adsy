@@ -16,6 +16,6 @@ export async function confirmWebsiteImportAction(batchId: string) {
   const service = new ConfirmWebsiteImportService();
   const result = await service.confirmBatch(batchId, session.user.id);
 
-  revalidatePath(`/imports/${batchId}/preview`);
+  revalidatePath(`/imports/${batchId}`);
   return result;
 }
