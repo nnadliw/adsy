@@ -27,7 +27,7 @@ const navigation = [
     items: [
       { href: "/tracking/pixel", label: "Analisa Pixel", icon: BarChart3 },
       { href: "/imports", label: "Import Website", icon: Upload },
-      { href: "/unattributed", label: "Unattributed Data", icon: CircleHelp },
+      { href: "/unattributed", label: "Data Unattributed", icon: CircleHelp },
     ],
   },
   {

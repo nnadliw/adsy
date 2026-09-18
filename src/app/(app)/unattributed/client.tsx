@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import Link from "next/link";
 import type {
   UnattributedTransaction,
   UnattributedReason,
@@ -184,19 +185,38 @@ export function UnattributedClient({
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {userRole === "ADMIN" && (
-                      <button
-                        onClick={() => handleManualReevaluate(tx.id)}
-                        disabled={
-                          isPending ||
-                          tx.reason === "NO_USABLE_UTM" ||
-                          tx.reason === "ATTRIBUTION_CONFIGURATION_ERROR"
-                        }
-                        className="text-indigo-600 hover:text-indigo-900 font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        Run Attribution
-                      </button>
-                    )}
+                    <div className="flex justify-end gap-3 items-center">
+                      {tx.reason === "MATCH_AVAILABLE" &&
+                        userRole === "ADMIN" && (
+                          <button
+                            onClick={() => handleManualReevaluate(tx.id)}
+                            disabled={isPending}
+                            className="text-indigo-600 hover:text-indigo-900 font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            Evaluasi Ulang Transaksi
+                          </button>
+                        )}
+                      {tx.reason === "MATCH_AVAILABLE" &&
+                        userRole === "OPERATOR" && (
+                          <Link
+                            href={`/master/attribution-mappings?lp=${encodeURIComponent(tx.landingPageId)}`}
+                            className="text-indigo-600 hover:text-indigo-900 font-medium text-sm"
+                          >
+                            Lihat Mapping
+                          </Link>
+                        )}
+                      {(tx.reason === "NO_ACTIVE_MAPPING_MATCH" ||
+                        tx.reason === "ATTRIBUTION_CONFIGURATION_ERROR") && (
+                        <Link
+                          href={`/master/attribution-mappings?lp=${encodeURIComponent(tx.landingPageId)}`}
+                          className="text-indigo-600 hover:text-indigo-900 font-medium text-sm"
+                        >
+                          {userRole === "ADMIN"
+                            ? "Kelola Mapping"
+                            : "Lihat Mapping"}
+                        </Link>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
