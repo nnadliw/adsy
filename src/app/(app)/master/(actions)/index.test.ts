@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   deactivateAttributionMapping: vi.fn(),
   reactivateAttributionMapping: vi.fn(),
   reevaluateLandingPageAttribution: vi.fn(),
+  listActiveCampaignOptions: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({
@@ -29,6 +30,12 @@ vi.mock("@/modules/auth/session", () => ({
 vi.mock("@/modules/master-data/repository", () => ({
   DrizzleMasterDataRepository: class {
     listAttributionMappings = mocks.listAttributionMappings;
+  },
+}));
+
+vi.mock("@/modules/master-data/attribution-mapping-queries", () => ({
+  AttributionMappingQueries: class {
+    listActiveCampaignOptions = mocks.listActiveCampaignOptions;
   },
 }));
 
@@ -54,6 +61,7 @@ vi.mock(
 import {
   createAttributionMappingAction,
   deactivateAttributionMappingAction,
+  listActiveMetaCampaignOptionsForLandingPageAction,
   listAttributionMappings,
   reactivateAttributionMappingAction,
   runLandingPageReevaluationAction,
@@ -95,6 +103,7 @@ describe("mapping actions", () => {
       failed: 0,
       errors: [],
     });
+    mocks.listActiveCampaignOptions.mockResolvedValue([]);
   });
 
   it.each([
@@ -233,6 +242,7 @@ describe("mapping actions", () => {
     ["mappingUpdated", "MAPPING_UPDATED"],
     ["mappingDeactivated", "MAPPING_DEACTIVATED"],
     ["mappingReactivated", "MAPPING_UPDATED"],
+    ["manualReevaluation", "MANUAL_REEVALUATION"],
   ] as const)(
     "maps %s to the server-owned %s trigger",
     async (reason, trigger) => {
@@ -304,5 +314,33 @@ describe("mapping actions", () => {
       code: "MASTER_DATA_NOT_FOUND",
       message: "Halaman Landing tidak ditemukan.",
     });
+  });
+
+  it("loads ACTIVE same-Landing-Page campaign options for ADMIN", async () => {
+    mocks.listActiveCampaignOptions.mockResolvedValueOnce([
+      {
+        id: "campaign-1",
+        name: "Campaign",
+        adAccountName: "Account",
+        landingPageId: "lp-1",
+      },
+    ]);
+
+    await expect(
+      listActiveMetaCampaignOptionsForLandingPageAction("lp-1"),
+    ).resolves.toHaveLength(1);
+    expect(mocks.requirePermission).toHaveBeenCalledWith(
+      "manage:attribution-mappings",
+    );
+    expect(mocks.listActiveCampaignOptions).toHaveBeenCalledWith("lp-1");
+  });
+
+  it("denies OPERATOR campaign-option access", async () => {
+    mocks.requirePermission.mockRejectedValueOnce(new Error("Forbidden"));
+
+    await expect(
+      listActiveMetaCampaignOptionsForLandingPageAction("lp-1"),
+    ).rejects.toThrow("Forbidden");
+    expect(mocks.listActiveCampaignOptions).not.toHaveBeenCalled();
   });
 });

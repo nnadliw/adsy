@@ -359,6 +359,7 @@ describe("LandingPageReevaluationService", () => {
     "MAPPING_CREATED",
     "MAPPING_UPDATED",
     "MAPPING_DEACTIVATED",
+    "MANUAL_REEVALUATION",
   ] as const)(
     "passes the %s trigger unchanged to the executor",
     async (trigger) => {

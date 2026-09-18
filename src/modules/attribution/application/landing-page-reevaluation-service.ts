@@ -18,7 +18,10 @@ export const LANDING_PAGE_REEVALUATION_ERROR_DETAIL_CAP = 50;
 
 export type LandingPageReevaluationTrigger = Extract<
   AttributionExecutionTrigger,
-  "MAPPING_CREATED" | "MAPPING_UPDATED" | "MAPPING_DEACTIVATED"
+  | "MAPPING_CREATED"
+  | "MAPPING_UPDATED"
+  | "MAPPING_DEACTIVATED"
+  | "MANUAL_REEVALUATION"
 >;
 
 export interface LandingPageReevaluationError {

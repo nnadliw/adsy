@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   buildMappingSignaturePayload,
   toggleMappingField,
-} from "./mapping-form";
+  validateMappingForm,
+} from "./form-model";
 
-describe("embedded mapping form payload", () => {
+describe("standalone mapping form model", () => {
   it("resets campaign case-insensitive mode when utm_campaign is deselected", () => {
     expect(
       toggleMappingField(["utm_source", "utm_campaign"], "utm_campaign", true),
@@ -15,7 +16,7 @@ describe("embedded mapping form payload", () => {
     });
   });
 
-  it("includes values for selected fields only", () => {
+  it("includes exact values for selected fields only", () => {
     expect(
       buildMappingSignaturePayload(
         ["utm_source", "utm_campaign"],
@@ -41,5 +42,15 @@ describe("embedded mapping form payload", () => {
         true,
       ).utmCampaignCaseInsensitive,
     ).toBe(false);
+  });
+
+  it("returns clear validation for empty fields and missing exact values", () => {
+    expect(validateMappingForm([], {})).toBe("Pilih minimal satu field UTM.");
+    expect(validateMappingForm(["utm_source"], { utm_source: " " })).toBe(
+      "Isi nilai untuk setiap field UTM yang dipilih.",
+    );
+    expect(
+      validateMappingForm(["utm_source"], { utm_source: "facebook" }),
+    ).toBeNull();
   });
 });

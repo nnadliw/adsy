@@ -16,18 +16,21 @@ import {
   type LandingPageReevaluationTrigger,
 } from "@/modules/attribution/application/landing-page-reevaluation-service";
 import type { EntityStatus } from "@/modules/master-data/domain";
+import { AttributionMappingQueries } from "@/modules/master-data/attribution-mapping-queries";
 import { DrizzleMasterDataRepository } from "@/modules/master-data/repository";
 import { MasterDataService } from "@/modules/master-data/service";
 
 // In a real app we'd inject this via DI, but for now we instantiate directly
 const repository = new DrizzleMasterDataRepository();
 const service = new MasterDataService(repository);
+const mappingQueries = new AttributionMappingQueries();
 
 export type LandingPageReevaluationReason =
   | "mappingCreated"
   | "mappingUpdated"
   | "mappingDeactivated"
-  | "mappingReactivated";
+  | "mappingReactivated"
+  | "manualReevaluation";
 
 const reevaluationTriggers: Readonly<
   Record<LandingPageReevaluationReason, LandingPageReevaluationTrigger>
@@ -36,7 +39,13 @@ const reevaluationTriggers: Readonly<
   mappingUpdated: "MAPPING_UPDATED",
   mappingDeactivated: "MAPPING_DEACTIVATED",
   mappingReactivated: "MAPPING_UPDATED",
+  manualReevaluation: "MANUAL_REEVALUATION",
 };
+
+function revalidateMappingViews() {
+  revalidatePath("/master/meta-campaigns");
+  revalidatePath("/master/attribution-mappings");
+}
 
 export type MappingMutationActionResult =
   | {
@@ -152,7 +161,7 @@ export async function createMetaCampaignAction(input: {
 }) {
   const actor = await getActor();
   await service.createMetaCampaign(actor, input);
-  revalidatePath("/master/meta-campaigns");
+  revalidateMappingViews();
 }
 
 export async function updateMetaCampaignAction(
@@ -162,7 +171,7 @@ export async function updateMetaCampaignAction(
   const actor = await getActor();
   try {
     await service.updateMetaCampaign(actor, id, input);
-    revalidatePath("/master/meta-campaigns");
+    revalidateMappingViews();
     return { success: true as const };
   } catch (error) {
     if (
@@ -186,7 +195,7 @@ export async function setMetaCampaignStatusAction(
 ) {
   const actor = await getActor();
   await service.setMetaCampaignStatus(actor, id, status);
-  revalidatePath("/master/meta-campaigns");
+  revalidateMappingViews();
 }
 
 export async function createAttributionMappingAction(input: {
@@ -199,7 +208,7 @@ export async function createAttributionMappingAction(input: {
       metaCampaignId: input.metaCampaignId,
       signature: input.signature,
     });
-    revalidatePath("/master/meta-campaigns");
+    revalidateMappingViews();
     return {
       success: true,
       code: "MAPPING_CREATED",
@@ -217,7 +226,7 @@ export async function updateAttributionMappingAction(
   const actor = await getMappingActor();
   try {
     await service.updateAttributionMapping(actor, id, signature);
-    revalidatePath("/master/meta-campaigns");
+    revalidateMappingViews();
     return {
       success: true,
       code: "MAPPING_UPDATED",
@@ -234,7 +243,7 @@ export async function deactivateAttributionMappingAction(
   const actor = await getMappingActor();
   try {
     const result = await service.deactivateAttributionMapping(actor, id);
-    revalidatePath("/master/meta-campaigns");
+    revalidateMappingViews();
     if (result.outcome === "ALREADY_INACTIVE") {
       return {
         success: true,
@@ -259,7 +268,7 @@ export async function reactivateAttributionMappingAction(
   const actor = await getMappingActor();
   try {
     const result = await service.reactivateAttributionMapping(actor, id);
-    revalidatePath("/master/meta-campaigns");
+    revalidateMappingViews();
     if (result.outcome === "ALREADY_ACTIVE") {
       return {
         success: true,
@@ -340,4 +349,12 @@ export async function getMetaCampaign(id: string) {
 export async function listAttributionMappings(metaCampaignId: string) {
   await requireSession();
   return repository.listAttributionMappings(metaCampaignId);
+}
+
+export async function listActiveMetaCampaignOptionsForLandingPageAction(
+  landingPageId: string,
+) {
+  await requirePermission(PERMISSIONS.MANAGE_ATTRIBUTION_MAPPINGS);
+  if (!landingPageId) return [];
+  return mappingQueries.listActiveCampaignOptions(landingPageId);
 }
