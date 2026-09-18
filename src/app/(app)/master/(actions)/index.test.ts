@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   updateAttributionMapping: vi.fn(),
   deactivateAttributionMapping: vi.fn(),
   reactivateAttributionMapping: vi.fn(),
+  reevaluateLandingPageAttribution: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({
@@ -41,11 +42,21 @@ vi.mock("@/modules/master-data/service", () => ({
   },
 }));
 
+vi.mock(
+  "@/modules/attribution/application/landing-page-reevaluation-service",
+  () => ({
+    LandingPageReevaluationService: class {
+      reevaluateLandingPageAttribution = mocks.reevaluateLandingPageAttribution;
+    },
+  }),
+);
+
 import {
   createAttributionMappingAction,
   deactivateAttributionMappingAction,
   listAttributionMappings,
   reactivateAttributionMappingAction,
+  runLandingPageReevaluationAction,
   updateMetaCampaignAction,
   updateAttributionMappingAction,
 } from "./index";
@@ -74,6 +85,15 @@ describe("mapping actions", () => {
     });
     mocks.reactivateAttributionMapping.mockResolvedValue({
       outcome: "CHANGED",
+    });
+    mocks.reevaluateLandingPageAttribution.mockResolvedValue({
+      total: 0,
+      processed: 0,
+      changed: 0,
+      noChange: 0,
+      skipped: 0,
+      failed: 0,
+      errors: [],
     });
   });
 
@@ -205,6 +225,84 @@ describe("mapping actions", () => {
       code: "META_CAMPAIGN_LANDING_PAGE_HAS_MAPPINGS",
       message:
         "Halaman Landing Meta Campaign tidak dapat diubah selama campaign masih memiliki attribution mapping.",
+    });
+  });
+
+  it.each([
+    ["mappingCreated", "MAPPING_CREATED"],
+    ["mappingUpdated", "MAPPING_UPDATED"],
+    ["mappingDeactivated", "MAPPING_DEACTIVATED"],
+    ["mappingReactivated", "MAPPING_UPDATED"],
+  ] as const)(
+    "maps %s to the server-owned %s trigger",
+    async (reason, trigger) => {
+      const result = await runLandingPageReevaluationAction({
+        landingPageId: "lp-1",
+        reason,
+      });
+
+      expect(result).toMatchObject({ success: true });
+      expect(mocks.requirePermission).toHaveBeenCalledWith(
+        "manage:attribution-mappings",
+      );
+      expect(mocks.reevaluateLandingPageAttribution).toHaveBeenCalledWith(
+        "lp-1",
+        trigger,
+        { userId: "admin-1", role: "ADMIN" },
+      );
+    },
+  );
+
+  it.each([
+    ["unauthenticated", "Unauthenticated"],
+    ["OPERATOR", "Forbidden"],
+  ])("denies %s Landing Page reevaluation", async (_label, message) => {
+    mocks.requirePermission.mockRejectedValueOnce(new Error(message));
+
+    await expect(
+      runLandingPageReevaluationAction({
+        landingPageId: "lp-1",
+        reason: "mappingUpdated",
+      }),
+    ).rejects.toThrow(message);
+    expect(mocks.reevaluateLandingPageAttribution).not.toHaveBeenCalled();
+  });
+
+  it.each(["IMPORT_EVALUATION", "MANUAL_REEVALUATION", "arbitrary-string"])(
+    "rejects crafted public reason %s",
+    async (reason) => {
+      const result = await runLandingPageReevaluationAction({
+        landingPageId: "lp-1",
+        reason,
+      } as never);
+
+      expect(result).toEqual({
+        success: false,
+        code: "INVALID_REEVALUATION_REQUEST",
+        message: "Permintaan evaluasi ulang tidak valid.",
+      });
+      expect(mocks.reevaluateLandingPageAttribution).not.toHaveBeenCalled();
+    },
+  );
+
+  it("returns a clean failure when the Landing Page does not exist", async () => {
+    mocks.reevaluateLandingPageAttribution.mockRejectedValueOnce(
+      new ApplicationError({
+        code: "MASTER_DATA_NOT_FOUND",
+        message: "Halaman Landing tidak ditemukan.",
+        status: 404,
+      }),
+    );
+
+    await expect(
+      runLandingPageReevaluationAction({
+        landingPageId: "missing-lp",
+        reason: "mappingCreated",
+      }),
+    ).resolves.toEqual({
+      success: false,
+      code: "MASTER_DATA_NOT_FOUND",
+      message: "Halaman Landing tidak ditemukan.",
     });
   });
 });

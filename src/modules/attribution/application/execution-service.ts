@@ -3,6 +3,7 @@ import { db } from "@/db/client";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import {
   importBatches,
+  transactionAttributionTriggerEnum,
   websiteTransactions,
   websiteTransactionVersions,
   transactionAttributionHistory,
@@ -28,13 +29,13 @@ export type AttributionBatchResult = {
   errors: Array<{ invoiceId: string; error: string }>;
 };
 
-type RunTrigger =
-  "IMPORT_EVALUATION" | "TRANSACTION_UPDATED" | "MANUAL_REEVALUATION";
+export type AttributionExecutionTrigger =
+  (typeof transactionAttributionTriggerEnum.enumValues)[number];
 
 export class AttributionExecutionService {
   async evaluateTransactionAttribution(
     websiteTransactionId: string,
-    trigger: RunTrigger,
+    trigger: AttributionExecutionTrigger,
     expectedBatchId?: string,
   ): Promise<
     | "ATTRIBUTED_CHANGED"

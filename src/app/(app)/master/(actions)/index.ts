@@ -10,6 +10,11 @@ import {
   requireSession,
 } from "@/modules/auth/session";
 import type { ExactSignatureInput } from "@/modules/attribution/domain/signature";
+import {
+  LandingPageReevaluationService,
+  type LandingPageReevaluationResult,
+  type LandingPageReevaluationTrigger,
+} from "@/modules/attribution/application/landing-page-reevaluation-service";
 import type { EntityStatus } from "@/modules/master-data/domain";
 import { DrizzleMasterDataRepository } from "@/modules/master-data/repository";
 import { MasterDataService } from "@/modules/master-data/service";
@@ -17,6 +22,21 @@ import { MasterDataService } from "@/modules/master-data/service";
 // In a real app we'd inject this via DI, but for now we instantiate directly
 const repository = new DrizzleMasterDataRepository();
 const service = new MasterDataService(repository);
+
+export type LandingPageReevaluationReason =
+  | "mappingCreated"
+  | "mappingUpdated"
+  | "mappingDeactivated"
+  | "mappingReactivated";
+
+const reevaluationTriggers: Readonly<
+  Record<LandingPageReevaluationReason, LandingPageReevaluationTrigger>
+> = {
+  mappingCreated: "MAPPING_CREATED",
+  mappingUpdated: "MAPPING_UPDATED",
+  mappingDeactivated: "MAPPING_DEACTIVATED",
+  mappingReactivated: "MAPPING_UPDATED",
+};
 
 export type MappingMutationActionResult =
   | {
@@ -255,6 +275,49 @@ export async function reactivateAttributionMappingAction(
     };
   } catch (error) {
     return mappingMutationFailure(error);
+  }
+}
+
+export async function runLandingPageReevaluationAction(input: {
+  landingPageId: string;
+  reason: LandingPageReevaluationReason;
+}): Promise<
+  | { success: true; data: LandingPageReevaluationResult }
+  | { success: false; code: string; message: string }
+> {
+  const actor = await getMappingActor();
+  const trigger = reevaluationTriggers[input?.reason];
+
+  if (
+    !input ||
+    typeof input.landingPageId !== "string" ||
+    input.landingPageId.length === 0 ||
+    !trigger
+  ) {
+    return {
+      success: false,
+      code: "INVALID_REEVALUATION_REQUEST",
+      message: "Permintaan evaluasi ulang tidak valid.",
+    };
+  }
+
+  try {
+    const reevaluationService = new LandingPageReevaluationService();
+    const data = await reevaluationService.reevaluateLandingPageAttribution(
+      input.landingPageId,
+      trigger,
+      actor,
+    );
+    return { success: true, data };
+  } catch (error) {
+    if (error instanceof ApplicationError) {
+      return {
+        success: false,
+        code: error.code,
+        message: error.message,
+      };
+    }
+    throw error;
   }
 }
 
