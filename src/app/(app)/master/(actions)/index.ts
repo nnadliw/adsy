@@ -2,7 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 
-import { getCurrentSession } from "@/modules/auth/session";
+import { ApplicationError } from "@/lib/errors";
+import { PERMISSIONS } from "@/modules/auth/permissions";
+import {
+  getCurrentSession,
+  requirePermission,
+  requireSession,
+} from "@/modules/auth/session";
 import type { ExactSignatureInput } from "@/modules/attribution/domain/signature";
 import type { EntityStatus } from "@/modules/master-data/domain";
 import { DrizzleMasterDataRepository } from "@/modules/master-data/repository";
@@ -11,6 +17,60 @@ import { MasterDataService } from "@/modules/master-data/service";
 // In a real app we'd inject this via DI, but for now we instantiate directly
 const repository = new DrizzleMasterDataRepository();
 const service = new MasterDataService(repository);
+
+export type MappingMutationActionResult =
+  | {
+      success: true;
+      code:
+        | "MAPPING_CREATED"
+        | "MAPPING_UPDATED"
+        | "MAPPING_DEACTIVATED"
+        | "MAPPING_REACTIVATED"
+        | "ALREADY_INACTIVE"
+        | "ALREADY_ACTIVE";
+      message: string;
+    }
+  | { success: false; code: string; message: string };
+
+const mappingErrorMessages: Readonly<Record<string, string>> = {
+  EMPTY_ATTRIBUTION_SIGNATURE: "Pilih minimal satu field UTM.",
+  MISSING_ATTRIBUTION_SIGNATURE_VALUE:
+    "Isi nilai untuk setiap field UTM yang dipilih.",
+  INVALID_CAMPAIGN_COMPARISON_MODE:
+    "Case-insensitive hanya dapat digunakan ketika utm_campaign dipilih.",
+  ATTRIBUTION_MAPPING_OVERLAP:
+    "Mapping ini tumpang tindih dengan mapping aktif lain pada Halaman Landing yang sama.",
+  INACTIVE_ATTRIBUTION_TARGET_CAMPAIGN:
+    "Meta Campaign tujuan tidak aktif. Aktifkan campaign terlebih dahulu.",
+  META_CAMPAIGN_LANDING_PAGE_HAS_MAPPINGS:
+    "Halaman Landing Meta Campaign tidak dapat diubah selama campaign masih memiliki attribution mapping.",
+};
+
+function mappingMutationFailure(
+  error: unknown,
+): Extract<MappingMutationActionResult, { success: false }> {
+  if (error instanceof ApplicationError) {
+    if (
+      error.code === "MASTER_DATA_NOT_FOUND" ||
+      error.code === "NOT_FOUND" ||
+      error.code === "ATTRIBUTION_LP_PERSISTENCE_INVARIANT"
+    ) {
+      return { success: false, code: error.code, message: error.message };
+    }
+
+    const message = mappingErrorMessages[error.code];
+    if (message) return { success: false, code: error.code, message };
+  }
+
+  throw error;
+}
+
+async function getMappingActor() {
+  const session = await requirePermission(
+    PERMISSIONS.MANAGE_ATTRIBUTION_MAPPINGS,
+  );
+  return { userId: session.user.id, role: session.user.role };
+}
 
 async function getActor() {
   const session = await getCurrentSession();
@@ -80,8 +140,24 @@ export async function updateMetaCampaignAction(
   input: { name: string; adAccountId: string; landingPageId: string },
 ) {
   const actor = await getActor();
-  await service.updateMetaCampaign(actor, id, input);
-  revalidatePath("/master/meta-campaigns");
+  try {
+    await service.updateMetaCampaign(actor, id, input);
+    revalidatePath("/master/meta-campaigns");
+    return { success: true as const };
+  } catch (error) {
+    if (
+      error instanceof ApplicationError &&
+      error.code === "META_CAMPAIGN_LANDING_PAGE_HAS_MAPPINGS"
+    ) {
+      return {
+        success: false as const,
+        code: error.code,
+        message:
+          "Halaman Landing Meta Campaign tidak dapat diubah selama campaign masih memiliki attribution mapping.",
+      };
+    }
+    throw error;
+  }
 }
 
 export async function setMetaCampaignStatusAction(
@@ -96,29 +172,90 @@ export async function setMetaCampaignStatusAction(
 export async function createAttributionMappingAction(input: {
   metaCampaignId: string;
   signature: ExactSignatureInput;
-  status: EntityStatus;
-}) {
-  const actor = await getActor();
-  await service.createAttributionMapping(actor, input);
-  revalidatePath(`/master/meta-campaigns`);
+}): Promise<MappingMutationActionResult> {
+  const actor = await getMappingActor();
+  try {
+    await service.createAttributionMapping(actor, {
+      metaCampaignId: input.metaCampaignId,
+      signature: input.signature,
+    });
+    revalidatePath("/master/meta-campaigns");
+    return {
+      success: true,
+      code: "MAPPING_CREATED",
+      message: "Mapping berhasil dibuat. Data lama belum dievaluasi ulang.",
+    };
+  } catch (error) {
+    return mappingMutationFailure(error);
+  }
 }
 
 export async function updateAttributionMappingAction(
   id: string,
   signature: ExactSignatureInput,
-) {
-  const actor = await getActor();
-  await service.updateAttributionMapping(actor, id, signature);
-  revalidatePath(`/master/meta-campaigns`);
+): Promise<MappingMutationActionResult> {
+  const actor = await getMappingActor();
+  try {
+    await service.updateAttributionMapping(actor, id, signature);
+    revalidatePath("/master/meta-campaigns");
+    return {
+      success: true,
+      code: "MAPPING_UPDATED",
+      message: "Mapping berhasil diperbarui. Data lama belum dievaluasi ulang.",
+    };
+  } catch (error) {
+    return mappingMutationFailure(error);
+  }
 }
 
-export async function setAttributionMappingStatusAction(
+export async function deactivateAttributionMappingAction(
   id: string,
-  status: EntityStatus,
-) {
-  const actor = await getActor();
-  await service.setAttributionMappingStatus(actor, id, status);
-  revalidatePath(`/master/meta-campaigns`);
+): Promise<MappingMutationActionResult> {
+  const actor = await getMappingActor();
+  try {
+    const result = await service.deactivateAttributionMapping(actor, id);
+    revalidatePath("/master/meta-campaigns");
+    if (result.outcome === "ALREADY_INACTIVE") {
+      return {
+        success: true,
+        code: "ALREADY_INACTIVE",
+        message: "Mapping sudah nonaktif. Tidak ada perubahan.",
+      };
+    }
+    return {
+      success: true,
+      code: "MAPPING_DEACTIVATED",
+      message:
+        "Mapping berhasil dinonaktifkan. Data lama belum dievaluasi ulang.",
+    };
+  } catch (error) {
+    return mappingMutationFailure(error);
+  }
+}
+
+export async function reactivateAttributionMappingAction(
+  id: string,
+): Promise<MappingMutationActionResult> {
+  const actor = await getMappingActor();
+  try {
+    const result = await service.reactivateAttributionMapping(actor, id);
+    revalidatePath("/master/meta-campaigns");
+    if (result.outcome === "ALREADY_ACTIVE") {
+      return {
+        success: true,
+        code: "ALREADY_ACTIVE",
+        message: "Mapping sudah aktif. Tidak ada perubahan.",
+      };
+    }
+    return {
+      success: true,
+      code: "MAPPING_REACTIVATED",
+      message:
+        "Mapping berhasil diaktifkan kembali. Data lama belum dievaluasi ulang.",
+    };
+  } catch (error) {
+    return mappingMutationFailure(error);
+  }
 }
 
 export async function listAdAccounts() {
@@ -138,5 +275,6 @@ export async function getMetaCampaign(id: string) {
 }
 
 export async function listAttributionMappings(metaCampaignId: string) {
+  await requireSession();
   return repository.listAttributionMappings(metaCampaignId);
 }

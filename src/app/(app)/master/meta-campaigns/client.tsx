@@ -16,8 +16,13 @@ import {
   listAttributionMappings,
   createAttributionMappingAction,
   updateAttributionMappingAction,
-  setAttributionMappingStatusAction,
+  deactivateAttributionMappingAction,
+  reactivateAttributionMappingAction,
 } from "../(actions)";
+import {
+  buildMappingSignaturePayload,
+  toggleMappingField,
+} from "./mapping-form";
 
 const UTM_FIELDS: UtmField[] = [
   "utm_source",
@@ -55,6 +60,7 @@ export function MetaCampaignsClient({
 
   // Mapping Form
   const [mappingError, setMappingError] = useState("");
+  const [mappingFeedback, setMappingFeedback] = useState("");
   const [mappingEditingId, setMappingEditingId] = useState<string | null>(null);
   const [selectedFields, setSelectedFields] = useState<UtmField[]>([]);
   const [utmValues, setUtmValues] = useState<Record<string, string>>({});
@@ -74,6 +80,7 @@ export function MetaCampaignsClient({
       setMappings(result);
     } catch (e) {
       console.error(e);
+      setMappingError("Mapping tidak dapat dimuat. Silakan coba lagi.");
     } finally {
       setIsMappingLoading(false);
     }
@@ -107,6 +114,7 @@ export function MetaCampaignsClient({
     setUtmValues({});
     setCaseInsensitive(false);
     setMappingError("");
+    setMappingFeedback("");
   };
 
   const handleEditMapping = (mapping: AttributionMappingRecord) => {
@@ -115,6 +123,7 @@ export function MetaCampaignsClient({
     setUtmValues({ ...mapping.signature.values });
     setCaseInsensitive(mapping.signature.utmCampaignCaseInsensitive);
     setMappingError("");
+    setMappingFeedback("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -123,11 +132,15 @@ export function MetaCampaignsClient({
       try {
         setError("");
         if (editingId) {
-          await updateMetaCampaignAction(editingId, {
+          const result = await updateMetaCampaignAction(editingId, {
             name,
             adAccountId,
             landingPageId,
           });
+          if (!result.success) {
+            setError(result.message);
+            return;
+          }
         } else {
           await createMetaCampaignAction({ name, adAccountId, landingPageId });
         }
@@ -158,23 +171,28 @@ export function MetaCampaignsClient({
     startTransition(async () => {
       try {
         setMappingError("");
-        const signature = {
-          fields: selectedFields,
-          values: utmValues,
-          utmCampaignCaseInsensitive: caseInsensitive,
-        };
+        setMappingFeedback("");
+        const signature = buildMappingSignaturePayload(
+          selectedFields,
+          utmValues,
+          caseInsensitive,
+        );
 
-        if (mappingEditingId) {
-          await updateAttributionMappingAction(mappingEditingId, signature);
-        } else {
-          await createAttributionMappingAction({
-            metaCampaignId: editingId,
-            status: "ACTIVE",
-            signature,
-          });
+        const result = mappingEditingId
+          ? await updateAttributionMappingAction(mappingEditingId, signature)
+          : await createAttributionMappingAction({
+              metaCampaignId: editingId,
+              signature,
+            });
+
+        if (!result.success) {
+          setMappingError(result.message);
+          return;
         }
+
         await loadMappings(editingId);
         resetMappingForm();
+        setMappingFeedback(result.message);
       } catch (err: unknown) {
         setMappingError(
           err instanceof Error ? err.message : "Failed to save mapping",
@@ -187,23 +205,32 @@ export function MetaCampaignsClient({
     startTransition(async () => {
       try {
         if (!editingId) return;
-        const newStatus = mapping.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-        await setAttributionMappingStatusAction(mapping.id, newStatus);
+        setMappingError("");
+        setMappingFeedback("");
+        const result =
+          mapping.status === "ACTIVE"
+            ? await deactivateAttributionMappingAction(mapping.id)
+            : await reactivateAttributionMappingAction(mapping.id);
+        if (!result.success) {
+          setMappingError(result.message);
+          return;
+        }
         await loadMappings(editingId);
+        setMappingFeedback(result.message);
       } catch (err: unknown) {
-        alert(
+        setMappingError(
           err instanceof Error
             ? err.message
-            : "Failed to change mapping status",
+            : "Status mapping tidak dapat diubah.",
         );
       }
     });
   };
 
   const toggleField = (field: UtmField) => {
-    setSelectedFields((prev) =>
-      prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field],
-    );
+    const next = toggleMappingField(selectedFields, field, caseInsensitive);
+    setSelectedFields(next.fields);
+    setCaseInsensitive(next.utmCampaignCaseInsensitive);
   };
 
   return (
@@ -371,17 +398,11 @@ export function MetaCampaignsClient({
                       className={`p-3 border rounded-md flex flex-col gap-2 ${m.status === "INACTIVE" ? "bg-gray-50 opacity-75" : "bg-white"}`}
                     >
                       <div className="flex items-center justify-between">
-                        <div className="flex gap-2 items-center">
+                        <div className="flex items-center">
                           <span
                             className={`text-xs px-2 py-0.5 rounded-full font-medium ${m.status === "ACTIVE" ? "bg-green-100 text-green-800" : "bg-gray-200 text-gray-600"}`}
                           >
                             {m.status}
-                          </span>
-                          <span
-                            className="text-xs text-gray-500"
-                            title={m.signature.hash}
-                          >
-                            Hash: {m.signature.hash.substring(0, 8)}
                           </span>
                         </div>
                         <div className="space-x-2 text-sm">
@@ -501,6 +522,11 @@ export function MetaCampaignsClient({
                   {mappingError && (
                     <p className="text-red-600 text-sm bg-red-50 p-2 rounded">
                       {mappingError}
+                    </p>
+                  )}
+                  {mappingFeedback && (
+                    <p className="text-green-700 text-sm bg-green-50 p-2 rounded">
+                      {mappingFeedback}
                     </p>
                   )}
 

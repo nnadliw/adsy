@@ -2,6 +2,7 @@ import type { ExactSignature } from "@/modules/attribution/domain/signature";
 import type {
   AdAccountRecord,
   AttributionMappingRecord,
+  AttributionMappingLifecycleResult,
   EntityStatus,
   LandingPageRecord,
   MetaCampaignListItem,
@@ -71,6 +72,7 @@ export interface MasterDataRepository {
     input: { name: string; adAccountId: string; landingPageId: string },
     audit: AuditWrite,
   ): Promise<MetaCampaignRecord>;
+  hasAttributionMappingsForMetaCampaign(id: string): Promise<boolean>;
   setMetaCampaignStatus(
     id: string,
     status: EntityStatus,
@@ -85,7 +87,6 @@ export interface MasterDataRepository {
   createAttributionMapping(
     metaCampaignId: string,
     signature: ExactSignature,
-    status: EntityStatus,
     audit: AuditWrite,
   ): Promise<AttributionMappingRecord>;
   updateAttributionMapping(
@@ -93,9 +94,12 @@ export interface MasterDataRepository {
     signature: ExactSignature,
     audit: AuditWrite,
   ): Promise<AttributionMappingRecord>;
-  setAttributionMappingStatus(
+  deactivateAttributionMapping(
     id: string,
-    status: EntityStatus,
     audit: AuditWrite,
-  ): Promise<AttributionMappingRecord>;
+  ): Promise<AttributionMappingLifecycleResult>;
+  reactivateAttributionMapping(
+    id: string,
+    audit: AuditWrite,
+  ): Promise<AttributionMappingLifecycleResult>;
 }

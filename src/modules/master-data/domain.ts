@@ -37,6 +37,14 @@ export interface AttributionMappingRecord {
   readonly updatedAt: Date;
 }
 
+export type AttributionMappingLifecycleOutcome =
+  "CHANGED" | "ALREADY_INACTIVE" | "ALREADY_ACTIVE";
+
+export interface AttributionMappingLifecycleResult {
+  readonly mapping: AttributionMappingRecord;
+  readonly outcome: AttributionMappingLifecycleOutcome;
+}
+
 export interface Actor {
   readonly userId: string;
   readonly role: "ADMIN" | "OPERATOR";

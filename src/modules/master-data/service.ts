@@ -39,6 +39,24 @@ function duplicateName(entity: string): ApplicationError {
   });
 }
 
+function inactiveAttributionTarget(): ApplicationError {
+  return new ApplicationError({
+    code: "INACTIVE_ATTRIBUTION_TARGET_CAMPAIGN",
+    message:
+      "Meta Campaign tujuan tidak aktif. Aktifkan campaign terlebih dahulu.",
+    status: 409,
+  });
+}
+
+function campaignLandingPageHasMappings(): ApplicationError {
+  return new ApplicationError({
+    code: "META_CAMPAIGN_LANDING_PAGE_HAS_MAPPINGS",
+    message:
+      "Halaman Landing Meta Campaign tidak dapat diubah selama campaign masih memiliki attribution mapping.",
+    status: 409,
+  });
+}
+
 function audit(
   actor: Actor,
   action: string,
@@ -188,6 +206,13 @@ export class MasterDataService {
     const current = await this.repository.getMetaCampaign(id);
     if (!current) throw entityNotFound("Meta Campaign");
 
+    if (
+      current.landingPageId !== input.landingPageId &&
+      (await this.repository.hasAttributionMappingsForMetaCampaign(id))
+    ) {
+      throw campaignLandingPageHasMappings();
+    }
+
     const name = normalizedName(input.name);
     await this.validateCampaignRelations(
       input.adAccountId,
@@ -236,25 +261,27 @@ export class MasterDataService {
     input: {
       metaCampaignId: string;
       signature: ExactSignatureInput;
-      status: EntityStatus;
     },
   ) {
     this.requireMappingAdmin(actor);
-    if (!(await this.repository.getMetaCampaign(input.metaCampaignId))) {
+    const campaign = await this.repository.getMetaCampaign(
+      input.metaCampaignId,
+    );
+    if (!campaign) {
       throw entityNotFound("Meta Campaign");
     }
+    if (campaign.status !== "ACTIVE") throw inactiveAttributionTarget();
 
     const signature = buildExactSignature(input.signature);
 
     return this.repository.createAttributionMapping(
       input.metaCampaignId,
       signature,
-      input.status,
       audit(actor, "attribution_mapping.create", "attribution_mapping", {
         metaCampaignId: input.metaCampaignId,
         signatureFields: signature.fields,
         signatureHash: signature.hash,
-        status: input.status,
+        status: "ACTIVE",
       }),
     );
   }
@@ -286,22 +313,38 @@ export class MasterDataService {
     );
   }
 
-  async setAttributionMappingStatus(
-    actor: Actor,
-    id: string,
-    status: EntityStatus,
-  ) {
+  async deactivateAttributionMapping(actor: Actor, id: string) {
     this.requireMappingAdmin(actor);
     const current = await this.repository.getAttributionMapping(id);
     if (!current) throw entityNotFound("Attribution Mapping");
 
-    const verb = status === "ACTIVE" ? "activate" : "deactivate";
-    return this.repository.setAttributionMappingStatus(
+    return this.repository.deactivateAttributionMapping(
       id,
-      status,
-      audit(actor, `attribution_mapping.${verb}`, "attribution_mapping", {
+      audit(actor, "attribution_mapping.deactivate", "attribution_mapping", {
         before: { status: current.status },
-        after: { status },
+        after: { status: "INACTIVE" },
+      }),
+    );
+  }
+
+  async reactivateAttributionMapping(actor: Actor, id: string) {
+    this.requireMappingAdmin(actor);
+    const current = await this.repository.getAttributionMapping(id);
+    if (!current) throw entityNotFound("Attribution Mapping");
+
+    if (current.status !== "ACTIVE") {
+      const campaign = await this.repository.getMetaCampaign(
+        current.metaCampaignId,
+      );
+      if (!campaign) throw entityNotFound("Meta Campaign");
+      if (campaign.status !== "ACTIVE") throw inactiveAttributionTarget();
+    }
+
+    return this.repository.reactivateAttributionMapping(
+      id,
+      audit(actor, "attribution_mapping.activate", "attribution_mapping", {
+        before: { status: current.status },
+        after: { status: "ACTIVE" },
       }),
     );
   }

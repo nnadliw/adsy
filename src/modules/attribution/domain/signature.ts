@@ -65,7 +65,7 @@ export function buildExactSignature(
   if (uniqueFields.length === 0) {
     throw new ApplicationError({
       code: "EMPTY_ATTRIBUTION_SIGNATURE",
-      message: "Pilih minimal satu field UTM untuk attribution mapping.",
+      message: "Pilih minimal satu field UTM.",
     });
   }
 
@@ -94,7 +94,7 @@ export function buildExactSignature(
     if (normalizedValue === null) {
       throw new ApplicationError({
         code: "MISSING_ATTRIBUTION_SIGNATURE_VALUE",
-        message: `Nilai ${field} wajib diisi karena field tersebut dipilih.`,
+        message: "Isi nilai untuk setiap field UTM yang dipilih.",
         details: { field },
       });
     }
