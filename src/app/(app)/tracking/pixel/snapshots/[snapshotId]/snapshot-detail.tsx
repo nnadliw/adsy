@@ -1,14 +1,24 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { formatBusinessDateTime } from "@/lib/datetime";
 import { formatRupiah } from "@/lib/money";
 import { formatBusinessDateDisplay } from "@/modules/snapshots/presentation/formatters";
 import type { SnapshotDetail } from "@/modules/snapshots/application/queries";
+import { VoidSnapshotModal } from "./void-snapshot-modal";
 
 export interface SnapshotDetailViewProps {
   detail: SnapshotDetail;
+  canManageSnapshots?: boolean;
 }
 
-export function SnapshotDetailView({ detail }: SnapshotDetailViewProps) {
+export function SnapshotDetailView({
+  detail,
+  canManageSnapshots = false,
+}: SnapshotDetailViewProps) {
+  const [isVoidModalOpen, setIsVoidModalOpen] = useState(false);
+
   return (
     <div className="space-y-6">
       {/* Navigation */}
@@ -41,6 +51,25 @@ export function SnapshotDetailView({ detail }: SnapshotDetailViewProps) {
           </span>
         </div>
       </div>
+
+      {/* Actions */}
+      {canManageSnapshots && detail.status === "VALID" && (
+        <div className="flex flex-wrap gap-3 p-4 bg-white border rounded-md items-center justify-end">
+          <Link
+            href={`/tracking/pixel/snapshots/${detail.snapshotId}/replace`}
+            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded hover:bg-blue-700 transition-colors"
+          >
+            Replace Snapshot
+          </Link>
+          <button
+            type="button"
+            onClick={() => setIsVoidModalOpen(true)}
+            className="px-4 py-2 text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded hover:bg-red-100 transition-colors"
+          >
+            VOID Snapshot
+          </button>
+        </div>
+      )}
 
       {/* Lineage Info */}
       {(detail.replacesSnapshotId || detail.replacementSnapshotId) && (
@@ -211,6 +240,12 @@ export function SnapshotDetailView({ detail }: SnapshotDetailViewProps) {
           </tbody>
         </table>
       </div>
+
+      <VoidSnapshotModal
+        snapshotId={detail.snapshotId}
+        isOpen={isVoidModalOpen}
+        onClose={() => setIsVoidModalOpen(false)}
+      />
     </div>
   );
 }

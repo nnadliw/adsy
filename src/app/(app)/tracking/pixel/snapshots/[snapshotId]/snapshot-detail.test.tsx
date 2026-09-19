@@ -2,6 +2,11 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { SnapshotDetailView } from "./snapshot-detail";
 import type { SnapshotDetail } from "@/modules/snapshots/application/queries";
+import { vi } from "vitest";
+
+vi.mock("./void-snapshot-modal", () => ({
+  VoidSnapshotModal: () => <div data-testid="void-snapshot-modal" />,
+}));
 
 const mockDetailValid: SnapshotDetail = {
   snapshotId: "snap-valid-1",
@@ -294,6 +299,44 @@ describe("SnapshotDetailView", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Digantikan Oleh Snapshot/i),
+    ).not.toBeInTheDocument();
+  });
+  it("V1, V2: ADMIN VALID sees both actions (VOID and Replace)", () => {
+    render(
+      <SnapshotDetailView detail={mockDetailValid} canManageSnapshots={true} />,
+    );
+    expect(
+      screen.getByRole("link", { name: "Replace Snapshot" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "VOID Snapshot" }),
+    ).toBeInTheDocument();
+  });
+
+  it("V3: OPERATOR sees neither action", () => {
+    render(
+      <SnapshotDetailView
+        detail={mockDetailValid}
+        canManageSnapshots={false}
+      />,
+    );
+    expect(
+      screen.queryByRole("link", { name: "Replace Snapshot" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "VOID Snapshot" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("V4: VOID snapshot sees neither action, even if ADMIN", () => {
+    render(
+      <SnapshotDetailView detail={mockDetailVoid} canManageSnapshots={true} />,
+    );
+    expect(
+      screen.queryByRole("link", { name: "Replace Snapshot" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "VOID Snapshot" }),
     ).not.toBeInTheDocument();
   });
 });

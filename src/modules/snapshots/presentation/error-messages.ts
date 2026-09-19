@@ -39,5 +39,12 @@ export function mapSnapshotErrorToBahasa(errorMsg: string): string {
     return "Anda tidak memiliki akses untuk melakukan tindakan ini.";
   }
 
+  if (errorMsg.includes("SNAPSHOT_VOID_REASON_INVALID")) {
+    return "Alasan pembatalan (VOID) tidak valid.";
+  }
+  if (errorMsg.includes("SNAPSHOT_ALREADY_VOID")) {
+    return "Snapshot sudah di-VOID oleh proses lain.";
+  }
+
   return "Operasi tidak dapat diselesaikan. Silakan coba lagi.";
 }

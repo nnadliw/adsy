@@ -1,4 +1,5 @@
 import { requirePermission } from "@/modules/auth/session";
+import { hasPermission } from "@/modules/auth/permissions";
 import { SnapshotQueriesService } from "@/modules/snapshots/application/queries";
 import { notFound } from "next/navigation";
 import { SnapshotDetailView } from "./snapshot-detail";
@@ -8,7 +9,11 @@ export default async function SnapshotDetailPage({
 }: {
   params: Promise<{ snapshotId: string }> | { snapshotId: string };
 }) {
-  await requirePermission("operate:snapshots");
+  const session = await requirePermission("operate:snapshots");
+  const canManageSnapshots = hasPermission(
+    session.user.role,
+    "manage:snapshots",
+  );
 
   const resolvedParams = await params;
   const snapshotId = resolvedParams.snapshotId;
@@ -27,5 +32,10 @@ export default async function SnapshotDetailPage({
     throw error;
   }
 
-  return <SnapshotDetailView detail={detail} />;
+  return (
+    <SnapshotDetailView
+      detail={detail}
+      canManageSnapshots={canManageSnapshots}
+    />
+  );
 }
