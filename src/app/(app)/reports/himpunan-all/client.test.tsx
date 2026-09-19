@@ -495,4 +495,90 @@ describe("HimpunanReportClient", () => {
       ),
     ).toBeDefined();
   });
+
+  it("D29, D30: Landing Page name renders as Link to daily detail while maintaining 19 columns", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    const link = screen.getByRole("link", { name: "LP Alpha" });
+    expect(link.getAttribute("href")).toBe("/reports/daily/2026-09-01/lp-1");
+
+    // Still exactly 19 leaf columns (23 column headers total with 4 groups)
+    const headerCols = screen.getAllByRole("columnheader");
+    expect(headerCols.length).toBe(23);
+  });
+
+  it("D31, D32, D33, D34: Return state maps fromLp, fromDateFrom, fromDateTo, fromPage, preserving partial combinations", () => {
+    vi.mocked(useSearchParams).mockReturnValue(
+      new URLSearchParams("dateFrom=2026-09-01&page=3") as never,
+    );
+
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 3,
+      pageSize: 20,
+      total: 50,
+      totalPages: 3,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{ dateFrom: "2026-09-01", page: 3 }}
+      />,
+    );
+
+    const link = screen.getByRole("link", { name: "LP Alpha" });
+    expect(link.getAttribute("href")).toBe(
+      "/reports/daily/2026-09-01/lp-1?fromDateFrom=2026-09-01&fromPage=3",
+    );
+  });
+
+  it("D31-D34: Full return state maps all 4 filters when all are present", () => {
+    vi.mocked(useSearchParams).mockReturnValue(
+      new URLSearchParams(
+        "lp=lp-1&dateFrom=2026-09-01&dateTo=2026-09-05&page=2",
+      ) as never,
+    );
+
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 2,
+      pageSize: 20,
+      total: 50,
+      totalPages: 3,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{
+          lp: "lp-1",
+          dateFrom: "2026-09-01",
+          dateTo: "2026-09-05",
+          page: 2,
+        }}
+      />,
+    );
+
+    const link = screen.getByRole("link", { name: "LP Alpha" });
+    expect(link.getAttribute("href")).toBe(
+      "/reports/daily/2026-09-01/lp-1?fromLp=lp-1&fromDateFrom=2026-09-01&fromDateTo=2026-09-05&fromPage=2",
+    );
+  });
 });

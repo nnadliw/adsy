@@ -8,6 +8,7 @@ import type {
   PaginatedReport,
 } from "@/modules/reports/application/daily-report-queries";
 import { Pagination } from "@/components/ui/pagination";
+import Link from "next/link";
 
 export interface HimpunanReportClientProps {
   landingPages: Array<{ id: string; name: string; status: string }>;
@@ -75,6 +76,22 @@ export function HimpunanReportClient({
 
   const handleResetFilters = () => {
     router.replace("/reports/himpunan-all");
+  };
+
+  const buildDetailUrl = (
+    rowBusinessDate: string,
+    rowLandingPageId: string,
+  ) => {
+    const params = new URLSearchParams();
+    if (filters.lp) params.set("fromLp", filters.lp);
+    if (filters.dateFrom) params.set("fromDateFrom", filters.dateFrom);
+    if (filters.dateTo) params.set("fromDateTo", filters.dateTo);
+    const currentPage = searchParams?.get("page");
+    if (currentPage) params.set("fromPage", currentPage);
+
+    const query = params.toString();
+    const base = `/reports/daily/${rowBusinessDate}/${rowLandingPageId}`;
+    return query ? `${base}?${query}` : base;
   };
 
   return (
@@ -380,7 +397,15 @@ export function HimpunanReportClient({
                       {formatBusinessDateDisplay(row.businessDate)}
                     </td>
                     <td className="sticky left-[95px] z-10 w-[150px] min-w-[150px] whitespace-nowrap border-r border-slate-200 bg-white px-3 py-2 font-medium text-slate-800 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] group-hover:bg-slate-50">
-                      {row.landingPageName}
+                      <Link
+                        href={buildDetailUrl(
+                          row.businessDate,
+                          row.landingPageId,
+                        )}
+                        className="text-blue-600 hover:text-blue-800 hover:underline"
+                      >
+                        {row.landingPageName}
+                      </Link>
                     </td>
 
                     {/* Pendapatan & Nilai Konversi */}

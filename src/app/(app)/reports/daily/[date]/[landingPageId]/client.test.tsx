@@ -1,0 +1,447 @@
+import { render, screen, cleanup } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { DailyDetailClient } from "./client";
+import type { DailyReportRow } from "@/modules/reports/application/daily-report-queries";
+import type { SnapshotDetail } from "@/modules/snapshots/application/queries";
+
+vi.mock("next/link", () => ({
+  default: ({
+    children,
+    href,
+  }: {
+    children: React.ReactNode;
+    href: string;
+  }) => <a href={href}>{children}</a>,
+}));
+
+describe("DailyDetailClient", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const validUuid = "e9f0e1a1-9a70-4f51-b844-482a47e704c3";
+
+  const defaultSummaryRow: DailyReportRow = {
+    landingPageId: validUuid,
+    landingPageName: "LP Test",
+    businessDate: "2026-09-19",
+    successRevenue: "5000000",
+    waitingRevenue: "1000000",
+    websiteRevenue: "6000000",
+    metaConversionValue: "7000000",
+    conversionValueGap: "1000000",
+    successRevenueRate: "0.83",
+    successLeads: 50,
+    waitingLeads: 15,
+    websiteAcquisition: 65,
+    metaLeads: 70,
+    acquisitionGap: 5,
+    successAcquisitionRate: "0.77",
+    spend: "1000000",
+    spendRate: "0.16",
+    metaRoas: "7.00",
+    websiteRoas: "6.00",
+    successRoas: "5.00",
+  };
+
+  const defaultSnapshotDetail: SnapshotDetail = {
+    snapshotId: "snap-12345678-abcd-ef01-2345-6789abcdef01",
+    landingPageId: validUuid,
+    landingPageName: "LP Test",
+    businessDate: "2026-09-19",
+    capturedAt: new Date("2026-09-19T10:00:00Z"),
+    status: "VALID" as const,
+    createdBy: "user-1",
+    replacesSnapshotId: null,
+    replacementSnapshotId: null,
+    voidedAt: null,
+    voidedBy: null,
+    voidReason: null,
+    membershipCount: 2,
+    items: [
+      {
+        snapshotItemId: "item-1",
+        metaCampaignId: "camp-1",
+        metaCampaignName: "Campaign Active",
+        adAccountId: "ad-1",
+        adAccountName: "Ad Account 1",
+        metaLeads: 40,
+        spend: "600000",
+        metaConversionValue: "4000000",
+        websiteLeads: 30,
+        slsh: 10,
+        roas: "6.66",
+      },
+      {
+        snapshotItemId: "item-2",
+        metaCampaignId: "camp-inactive",
+        metaCampaignName: "Campaign Inactive Historical",
+        adAccountId: "ad-2",
+        adAccountName: "Ad Account 2",
+        metaLeads: 8,
+        spend: "100000",
+        metaConversionValue: "500000",
+        websiteLeads: 2,
+        slsh: 6,
+        roas: "5.00",
+      },
+    ],
+  };
+
+  it("D9, D13, D21, D22: Renders both-source semantics with summary metrics and snapshot breakdown", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{}}
+      />,
+    );
+
+    expect(screen.getByText("LP Test")).toBeInTheDocument();
+    expect(screen.getByText("19-09-2026")).toBeInTheDocument();
+
+    // Website metrics
+    expect(screen.getByText("Rp6.000.000")).toBeInTheDocument();
+    expect(screen.getByText("65")).toBeInTheDocument();
+
+    // Meta metrics
+    expect(screen.getByText("70")).toBeInTheDocument();
+    expect(screen.getAllByText("Rp1.000.000").length).toBeGreaterThan(0);
+
+    // Snapshot ID
+    expect(
+      screen.getByText("snap-12345678-abcd-ef01-2345-6789abcdef01"),
+    ).toBeInTheDocument();
+
+    // Campaign table headers & values
+    expect(screen.getByText("WEB Saat Snapshot")).toBeInTheDocument();
+    expect(screen.getByText("Campaign Active")).toBeInTheDocument();
+  });
+
+  it("D7: Website-only semantics: actual website metrics rendered, Meta-derived metrics are —, no synthetic zero", () => {
+    const websiteOnlyRow: DailyReportRow = {
+      ...defaultSummaryRow,
+      metaLeads: null,
+      spend: null,
+      spendRate: null,
+      metaConversionValue: null,
+      conversionValueGap: null,
+      acquisitionGap: null,
+      metaRoas: null,
+      websiteRoas: null,
+      successRoas: null,
+    };
+
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={websiteOnlyRow}
+        snapshotDetail={null}
+        searchParams={{}}
+      />,
+    );
+
+    // Website current metrics are actual values
+    expect(screen.getByText("Rp5.000.000")).toBeInTheDocument();
+    expect(screen.getByText("50")).toBeInTheDocument();
+
+    // Snapshot Meta section indicates no snapshot available
+    expect(
+      screen.getByText("Tidak ada Meta Snapshot VALID untuk tanggal ini."),
+    ).toBeInTheDocument();
+
+    // Meta metrics display dash — rather than synthetic 0 / Rp0
+    const dashes = screen.getAllByText("—");
+    expect(dashes.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it("D8: Meta-only semantics: current website metrics render as —, NOT Rp0 or 0", () => {
+    const metaOnlyRow: DailyReportRow = {
+      ...defaultSummaryRow,
+      successRevenue: null,
+      waitingRevenue: null,
+      websiteRevenue: null,
+      successLeads: null,
+      waitingLeads: null,
+      websiteAcquisition: null,
+      successRevenueRate: null,
+      successAcquisitionRate: null,
+      conversionValueGap: null,
+      acquisitionGap: null,
+      websiteRoas: null,
+      successRoas: null,
+    };
+
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={metaOnlyRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{}}
+      />,
+    );
+
+    // Website fields must render — and NOT Rp0 or 0
+    expect(screen.queryByText("Rp0")).toBeNull();
+    const dashes = screen.getAllByText("—");
+    expect(dashes.length).toBeGreaterThanOrEqual(6);
+
+    // Meta values remain populated
+    expect(screen.getByText("70")).toBeInTheDocument();
+    expect(screen.getByText("Rp7.000.000")).toBeInTheDocument();
+  });
+
+  it("D10: True zero semantics: actual zero rendered as Rp0, 0, 0, never as —", () => {
+    const trueZeroRow: DailyReportRow = {
+      landingPageId: validUuid,
+      landingPageName: "LP Test",
+      businessDate: "2026-09-19",
+      successRevenue: "0",
+      waitingRevenue: "0",
+      websiteRevenue: "0",
+      metaConversionValue: "0",
+      conversionValueGap: "0",
+      successRevenueRate: "0",
+      successLeads: 0,
+      waitingLeads: 0,
+      websiteAcquisition: 0,
+      metaLeads: 0,
+      acquisitionGap: 0,
+      successAcquisitionRate: "0",
+      spend: "0",
+      spendRate: "0",
+      metaRoas: "0",
+      websiteRoas: "0",
+      successRoas: "0",
+    };
+
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={trueZeroRow}
+        snapshotDetail={null}
+        searchParams={{}}
+      />,
+    );
+
+    // True zero displays as Rp0, 0, and never —
+    expect(screen.getAllByText("Rp0").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText("0").length).toBeGreaterThanOrEqual(5);
+    expect(screen.queryByText("—")).toBeNull();
+  });
+
+  it("D17, D18, D19, D20, D21, D22, D23: Campaign table renders frozen items, inactive campaigns, and consumes server values", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{}}
+      />,
+    );
+
+    // D17: metaLeads
+    expect(screen.getByText("40")).toBeInTheDocument();
+    // D18: websiteLeads under WEB Saat Snapshot
+    expect(screen.getByText("30")).toBeInTheDocument();
+    // D19: slsh
+    expect(screen.getByText("10")).toBeInTheDocument();
+    // D20: spend
+    expect(screen.getByText("Rp600.000")).toBeInTheDocument();
+    // D21: metaConversionValue
+    expect(screen.getByText("Rp4.000.000")).toBeInTheDocument();
+    // D22: roas comma decimal
+    expect(screen.getByText("6,66")).toBeInTheDocument();
+
+    // D23: Inactive historical campaign rendered without filter
+    expect(
+      screen.getByText("Campaign Inactive Historical"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Rp500.000")).toBeInTheDocument();
+  });
+
+  it("D24: Distinguishes current Website Acquisition from frozen WEB Saat Snapshot", () => {
+    const distinctionRow: DailyReportRow = {
+      ...defaultSummaryRow,
+      websiteAcquisition: 14,
+    };
+    const distinctionDetail: SnapshotDetail = {
+      ...defaultSnapshotDetail,
+      items: [
+        {
+          snapshotItemId: "item-1",
+          metaCampaignId: "camp-1",
+          metaCampaignName: "Campaign 1",
+          adAccountId: "ad-1",
+          adAccountName: "Ad Account 1",
+          metaLeads: 20,
+          spend: "500000",
+          metaConversionValue: "2000000",
+          websiteLeads: 18,
+          slsh: 2,
+          roas: "4.00",
+        },
+      ],
+    };
+
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={distinctionRow}
+        snapshotDetail={distinctionDetail}
+        searchParams={{}}
+      />,
+    );
+
+    // Current Website Acquisition = 14
+    expect(screen.getByText("14")).toBeInTheDocument();
+    // Frozen WEB Saat Snapshot = 18
+    expect(screen.getByText("18")).toBeInTheDocument();
+    // Labels are explicit and distinct
+    expect(screen.getByText("Website Acquisition:")).toBeInTheDocument();
+    expect(screen.getByText("WEB Saat Snapshot")).toBeInTheDocument();
+  });
+
+  it("D25, D26, D27, D28: Formatting verifies BigInt > MAX_SAFE_INTEGER, comma decimals, and no % / x suffixes", () => {
+    const hugeMoneyRow: DailyReportRow = {
+      ...defaultSummaryRow,
+      spend: "9007199254740995", // > Number.MAX_SAFE_INTEGER
+      successRevenueRate: "0.835",
+      metaRoas: "7.25",
+    };
+
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={hugeMoneyRow}
+        snapshotDetail={null}
+        searchParams={{}}
+      />,
+    );
+
+    // D25: Exact BigInt Rupiah formatting without precision loss
+    expect(screen.getByText("Rp9.007.199.254.740.995")).toBeInTheDocument();
+
+    // D27, D28: Comma decimals without % or x suffixes
+    expect(screen.getByText("0,835")).toBeInTheDocument();
+    expect(screen.getByText("7,25")).toBeInTheDocument();
+    expect(screen.queryByText(/0,835%/)).toBeNull();
+    expect(screen.queryByText(/7,25x/)).toBeNull();
+  });
+
+  it("D35, D37: Back navigation builds hardcoded /reports/himpunan-all URL without open redirect", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{
+          fromLp: validUuid,
+          fromDateFrom: "2026-09-01",
+          fromDateTo: "2026-09-30",
+          fromPage: "2",
+          returnTo: "https://evil.com",
+          redirect: "//malicious.site",
+        }}
+      />,
+    );
+
+    const backLink = screen.getByRole("link", {
+      name: /Kembali ke Himpunan All/i,
+    });
+    expect(backLink.getAttribute("href")).toBe(
+      `/reports/himpunan-all?lp=${validUuid}&dateFrom=2026-09-01&dateTo=2026-09-30&page=2`,
+    );
+    // Open redirect attempts excluded
+    expect(backLink.getAttribute("href")).not.toContain("evil.com");
+    expect(backLink.getAttribute("href")).not.toContain("malicious");
+  });
+
+  it("D36: Sanitizes invalid return-state (malformed UUID, invalid dates, invalid page)", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{
+          fromLp: "not-a-uuid",
+          fromDateFrom: "2026-02-29",
+          fromDateTo: "2026-13-99",
+          fromPage: "abc",
+        }}
+      />,
+    );
+
+    const backLink = screen.getByRole("link", {
+      name: /Kembali ke Himpunan All/i,
+    });
+    // All invalid parameters are omitted
+    expect(backLink.getAttribute("href")).toBe("/reports/himpunan-all");
+  });
+
+  it("D36: Ignores page=0, page=-1, page=1.5", () => {
+    for (const badPage of ["0", "-1", "1.5"]) {
+      cleanup();
+      render(
+        <DailyDetailClient
+          date="2026-09-19"
+          landingPageId={validUuid}
+          summaryRow={defaultSummaryRow}
+          snapshotDetail={defaultSnapshotDetail}
+          searchParams={{ fromPage: badPage }}
+        />,
+      );
+      const backLink = screen.getByRole("link", {
+        name: /Kembali ke Himpunan All/i,
+      });
+      expect(backLink.getAttribute("href")).toBe("/reports/himpunan-all");
+    }
+  });
+
+  it("D39, D40, D41, D42: No mutation controls, transactions/PII, attribution diagnostics, or export controls", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{}}
+      />,
+    );
+
+    // D39: No mutation controls
+    expect(screen.queryByText("Simpan")).toBeNull();
+    expect(screen.queryByText("Tambah")).toBeNull();
+    expect(screen.queryByText("Replace")).toBeNull();
+    expect(screen.queryByText("Void")).toBeNull();
+    expect(screen.queryByText("Hapus")).toBeNull();
+
+    // D40: No transactions/PII
+    expect(screen.queryByText(/Invoice/i)).toBeNull();
+    expect(screen.queryByText(/Donatur/i)).toBeNull();
+    expect(screen.queryByText(/phone/i)).toBeNull();
+    expect(screen.queryByText(/whatsapp/i)).toBeNull();
+    expect(screen.queryByText(/email/i)).toBeNull();
+    expect(screen.queryByText(/comment/i)).toBeNull();
+
+    // D41: No attribution diagnostics
+    expect(screen.queryByText(/Attribution Coverage/i)).toBeNull();
+    expect(screen.queryByText(/Unattributed/i)).toBeNull();
+
+    // D42: No export
+    expect(screen.queryByText(/Export/i)).toBeNull();
+    expect(screen.queryByText(/CSV/i)).toBeNull();
+    expect(screen.queryByText(/XLSX/i)).toBeNull();
+    expect(screen.queryByText(/Download/i)).toBeNull();
+  });
+});
