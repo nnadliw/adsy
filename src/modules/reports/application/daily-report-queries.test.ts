@@ -1202,6 +1202,438 @@ describe("DailyReportQueriesService", () => {
     );
   });
 
+  it("H1: coverage zero without snapshot initializes website zero and null Meta", async () => {
+    queueExecuteResults(
+      [{ total: 1 }],
+      [
+        {
+          landing_page_id: "lp-covered",
+          landing_page_name: "LP Covered",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: true,
+        },
+      ],
+      [],
+      [],
+    );
+
+    const report = await service.getHimpunanAllReport({});
+    expect(report.rows).toHaveLength(1);
+    expect(report.rows[0]).toMatchObject({
+      landingPageId: "lp-covered",
+      businessDate: "2026-09-01",
+      successRevenue: "0",
+      waitingRevenue: "0",
+      websiteRevenue: "0",
+      successLeads: 0,
+      waitingLeads: 0,
+      websiteAcquisition: 0,
+      metaLeads: null,
+      spend: null,
+      metaConversionValue: null,
+      conversionValueGap: null,
+      acquisitionGap: null,
+      spendRate: null,
+      metaRoas: null,
+      websiteRoas: null,
+      successRoas: null,
+    });
+  });
+
+  it("H5: PENDING import batches are excluded from coverage evidence", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({});
+    const universeCall = vi.mocked(db.execute).mock.calls[0][0];
+    const sqlStr = compiledSql(universeCall).sql;
+    expect(sqlStr).toContain("ib.status = 'CONFIRMED'");
+    expect(sqlStr).not.toContain("PENDING");
+  });
+
+  it("H6: ABORTED import batches are excluded from coverage evidence", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({});
+    const universeCall = vi.mocked(db.execute).mock.calls[0][0];
+    const sqlStr = compiledSql(universeCall).sql;
+    expect(sqlStr).toContain("ib.status = 'CONFIRMED'");
+    expect(sqlStr).not.toContain("ABORTED");
+  });
+
+  it("H7: legacy import batches with NULL coverage_business_date are excluded", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({});
+    const universeCall = vi.mocked(db.execute).mock.calls[0][0];
+    const sqlStr = compiledSql(universeCall).sql;
+    expect(sqlStr).toContain("ib.coverage_business_date IS NOT NULL");
+  });
+
+  it("H8: repeated coverage batches for the same LP and date are deduplicated", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({});
+    const universeCall = vi.mocked(db.execute).mock.calls[0][0];
+    const sqlStr = compiledSql(universeCall).sql;
+    expect(sqlStr).toContain(
+      "GROUP BY evidence.landing_page_id, evidence.business_date",
+    );
+    expect(sqlStr).toContain(
+      "BOOL_OR(evidence.has_confirmed_coverage) AS has_confirmed_coverage",
+    );
+  });
+
+  it("H9: wrong LP is excluded by coverage filter", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({ landingPageId: "lp-covered" });
+    const countCall = vi.mocked(db.execute).mock.calls[0][0];
+    const countSql = compiledSql(countCall);
+    expect(countSql.sql).toContain("ib.landing_page_id = $");
+    expect(countSql.params).toContain("lp-covered");
+  });
+
+  it("H10: wrong date is excluded by direct coverage_business_date range filters", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({
+      dateFrom: "2026-09-01",
+      dateTo: "2026-09-30",
+    });
+    const countCall = vi.mocked(db.execute).mock.calls[0][0];
+    const countSql = compiledSql(countCall);
+    expect(countSql.sql).toContain("ib.coverage_business_date >= $");
+    expect(countSql.sql).toContain("ib.coverage_business_date <= $");
+    expect(countSql.sql).not.toContain(
+      "TO_CHAR(ib.coverage_business_date, 'YYYY-MM-DD') >=",
+    );
+    expect(countSql.params).toContain("2026-09-01");
+    expect(countSql.params).toContain("2026-09-30");
+  });
+
+  it("H18: coverage-only rows contribute to total and totalPages", async () => {
+    queueExecuteResults(
+      [{ total: 25 }],
+      [
+        {
+          landing_page_id: "lp-covered",
+          landing_page_name: "LP Covered",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: true,
+        },
+      ],
+      [],
+      [],
+    );
+
+    const report = await service.getHimpunanAllReport({ pageSize: 10 });
+    expect(report.total).toBe(25);
+    expect(report.totalPages).toBe(3);
+    expect(report.rows).toHaveLength(1);
+  });
+
+  it("H19: repeated coverage does not inflate total count due to universe GROUP BY", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({});
+    const countCall = vi.mocked(db.execute).mock.calls[0][0];
+    const countSql = compiledSql(countCall).sql;
+    expect(countSql).toContain("SELECT COUNT(*)::int as total FROM (");
+    expect(countSql).toContain(
+      "GROUP BY evidence.landing_page_id, evidence.business_date",
+    );
+  });
+
+  it("H20: date range filters apply consistently to coverage, web, and meta branches", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({
+      dateFrom: "2026-09-01",
+      dateTo: "2026-09-10",
+    });
+    const countCall = vi.mocked(db.execute).mock.calls[0][0];
+    const countSql = compiledSql(countCall);
+    expect(countSql.sql).toContain("ib.coverage_business_date >= $");
+    expect(countSql.sql).toContain("ib.coverage_business_date <= $");
+    expect(countSql.sql).toContain(
+      "TO_CHAR(wt.transaction_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') >=",
+    );
+    expect(countSql.sql).toContain(
+      "TO_CHAR(ps.business_date, 'YYYY-MM-DD') >=",
+    );
+    expect(countSql.params).toContain("2026-09-01");
+    expect(countSql.params).toContain("2026-09-10");
+  });
+
+  it("H21: landingPageId filter applies consistently to coverage, web, and meta branches", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({ landingPageId: "lp-filter-123" });
+    const countCall = vi.mocked(db.execute).mock.calls[0][0];
+    const countSql = compiledSql(countCall);
+    expect(countSql.sql).toContain("ib.landing_page_id = $");
+    expect(countSql.sql).toContain("ps.landing_page_id = $");
+    expect(countSql.params).toContain("lp-filter-123");
+  });
+
+  it("H22: coverage rows participate in deterministic ordering", async () => {
+    queueExecuteResults(
+      [{ total: 1 }],
+      [
+        {
+          landing_page_id: "lp-1",
+          landing_page_name: "LP One",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: true,
+        },
+      ],
+      [],
+      [],
+    );
+    await service.getHimpunanAllReport({});
+    const pageCall = vi.mocked(db.execute).mock.calls[1][0];
+    const pageSql = compiledSql(pageCall).sql;
+    expect(pageSql).toContain(
+      "ORDER BY u.business_date DESC, lp.name ASC, u.landing_page_id ASC",
+    );
+  });
+
+  it("H2, H11-H17: authoritative website zero composes gaps and denominator-sensitive ratios correctly", async () => {
+    queueExecuteResults(
+      [{ total: 1 }],
+      [
+        {
+          landing_page_id: "lp1",
+          landing_page_name: "LP One",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: true,
+        },
+      ],
+      [],
+      [{ id: "snap1", landing_page_id: "lp1", business_date: "2026-09-01" }],
+      [
+        {
+          snapshot_id: "snap1",
+          meta_leads: 12,
+          spend: "1000",
+          meta_conversion_value: "5000000",
+        },
+      ],
+    );
+
+    const row = (await service.getHimpunanAllReport({})).rows[0];
+
+    expect(row).toMatchObject({
+      successRevenue: "0",
+      waitingRevenue: "0",
+      websiteRevenue: "0",
+      successLeads: 0,
+      waitingLeads: 0,
+      websiteAcquisition: 0,
+      metaLeads: 12,
+      spend: "1000",
+      metaConversionValue: "5000000",
+      acquisitionGap: 12,
+      conversionValueGap: "5000000",
+      successRevenueRate: null,
+      successAcquisitionRate: null,
+      spendRate: null,
+      websiteRoas: "0",
+      successRoas: "0",
+    });
+  });
+
+  it("H3: confirmed coverage never overrides a current nonzero transaction aggregate", async () => {
+    queueExecuteResults(
+      [{ total: 1 }],
+      [
+        {
+          landing_page_id: "lp1",
+          landing_page_name: "LP One",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: true,
+        },
+      ],
+      [
+        {
+          landing_page_id: "lp1",
+          business_date: "2026-09-01",
+          success_revenue: "3000",
+          waiting_revenue: "1000",
+          success_leads: 2,
+          waiting_leads: 1,
+        },
+      ],
+      [],
+    );
+
+    expect((await service.getHimpunanAllReport({})).rows[0]).toMatchObject({
+      successRevenue: "3000",
+      waitingRevenue: "1000",
+      websiteRevenue: "4000",
+      successLeads: 2,
+      waitingLeads: 1,
+      websiteAcquisition: 3,
+    });
+  });
+
+  it("Case D: no coverage plus current transactions remains populated without a snapshot", async () => {
+    queueExecuteResults(
+      [{ total: 1 }],
+      [
+        {
+          landing_page_id: "lp1",
+          landing_page_name: "LP One",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: false,
+        },
+      ],
+      [
+        {
+          landing_page_id: "lp1",
+          business_date: "2026-09-01",
+          success_revenue: "2500",
+          waiting_revenue: "500",
+          success_leads: 2,
+          waiting_leads: 1,
+        },
+      ],
+      [],
+    );
+
+    expect((await service.getHimpunanAllReport({})).rows[0]).toMatchObject({
+      successRevenue: "2500",
+      waitingRevenue: "500",
+      websiteRevenue: "3000",
+      successLeads: 2,
+      waitingLeads: 1,
+      websiteAcquisition: 3,
+      metaLeads: null,
+    });
+  });
+
+  it("Case D: no coverage plus current transactions remains website truth and drives gaps and ROAS", async () => {
+    queueExecuteResults(
+      [{ total: 1 }],
+      [
+        {
+          landing_page_id: "lp1",
+          landing_page_name: "LP One",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: false,
+        },
+      ],
+      [
+        {
+          landing_page_id: "lp1",
+          business_date: "2026-09-01",
+          success_revenue: "3000",
+          waiting_revenue: "1000",
+          success_leads: 2,
+          waiting_leads: 1,
+        },
+      ],
+      [{ id: "snap1", landing_page_id: "lp1", business_date: "2026-09-01" }],
+      [
+        {
+          snapshot_id: "snap1",
+          meta_leads: 10,
+          spend: "2000",
+          meta_conversion_value: "8000",
+        },
+      ],
+    );
+
+    const row = (await service.getHimpunanAllReport({})).rows[0];
+    expect(row).toMatchObject({
+      websiteRevenue: "4000",
+      websiteAcquisition: 3,
+      conversionValueGap: "4000",
+      acquisitionGap: 7,
+      websiteRoas: "2",
+      successRoas: "1.5",
+    });
+
+    const countSql = compiledSql(vi.mocked(db.execute).mock.calls[0][0]).sql;
+    expect(countSql).toContain("FALSE AS has_confirmed_coverage");
+  });
+
+  it("H4 and Case D disappearance: without coverage or a current aggregate, snapshot-only website metrics stay missing", async () => {
+    queueExecuteResults(
+      [{ total: 1 }],
+      [
+        {
+          landing_page_id: "lp1",
+          landing_page_name: "LP One",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: false,
+        },
+      ],
+      [],
+      [{ id: "snap1", landing_page_id: "lp1", business_date: "2026-09-01" }],
+      [
+        {
+          snapshot_id: "snap1",
+          meta_leads: 5,
+          spend: "1000",
+          meta_conversion_value: "2000",
+        },
+      ],
+    );
+
+    expect((await service.getHimpunanAllReport({})).rows[0]).toMatchObject({
+      successRevenue: null,
+      waitingRevenue: null,
+      websiteRevenue: null,
+      successLeads: null,
+      waitingLeads: null,
+      websiteAcquisition: null,
+      conversionValueGap: null,
+      acquisitionGap: null,
+      websiteRoas: null,
+      successRoas: null,
+    });
+  });
+
+  it("H30: report queries remain bounded at one, four, or five executions with no per-row coverage query", async () => {
+    queueExecuteResults([{ total: 0 }]);
+    await service.getHimpunanAllReport({});
+    expect(db.execute).toHaveBeenCalledTimes(1);
+
+    vi.mocked(db.execute).mockReset();
+    queueExecuteResults(
+      [{ total: 1 }],
+      [
+        {
+          landing_page_id: "lp1",
+          landing_page_name: "LP One",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: true,
+        },
+      ],
+      [],
+      [],
+    );
+    await service.getHimpunanAllReport({});
+    expect(db.execute).toHaveBeenCalledTimes(4);
+
+    vi.mocked(db.execute).mockReset();
+    queueExecuteResults(
+      [{ total: 1 }],
+      [
+        {
+          landing_page_id: "lp1",
+          landing_page_name: "LP One",
+          business_date: "2026-09-01",
+          has_confirmed_coverage: true,
+        },
+      ],
+      [],
+      [{ id: "snap1", landing_page_id: "lp1", business_date: "2026-09-01" }],
+      [
+        {
+          snapshot_id: "snap1",
+          meta_leads: 0,
+          spend: "0",
+          meta_conversion_value: "0",
+        },
+      ],
+    );
+    await service.getHimpunanAllReport({});
+    expect(db.execute).toHaveBeenCalledTimes(5);
+  });
+
   it("R39: permission server-side enforces operate:snapshots", async () => {
     (requirePermission as unknown as Mock).mockRejectedValueOnce(
       new Error("Unauthorized"),

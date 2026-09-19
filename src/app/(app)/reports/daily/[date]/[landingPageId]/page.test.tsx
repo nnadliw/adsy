@@ -220,6 +220,47 @@ describe("DailyDetailPage", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("H26: coverage-only zero summary without a VALID snapshot opens safely", async () => {
+    mockGetHimpunanAllReport.mockResolvedValueOnce({
+      rows: [
+        {
+          landingPageName: "LP Covered Zero",
+          landingPageId: validUuid,
+          businessDate: "2026-09-19",
+          successRevenue: "0",
+          waitingRevenue: "0",
+          websiteRevenue: "0",
+          successLeads: 0,
+          waitingLeads: 0,
+          websiteAcquisition: 0,
+          metaLeads: null,
+          spend: null,
+          metaConversionValue: null,
+        },
+      ],
+      page: 1,
+      pageSize: 1,
+      total: 1,
+      totalPages: 1,
+    });
+    mockGetLatestValidSnapshot.mockResolvedValueOnce(null);
+
+    const params = { date: "2026-09-19", landingPageId: validUuid };
+    const result = await DailyDetailPage({ params, searchParams: {} });
+    render(result as React.ReactElement);
+
+    expect(screen.queryByText("Data Tidak Ditemukan")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("daily-detail-client")).toHaveTextContent(
+      "LP Covered Zero - no-snapshot",
+    );
+    expect(mockGetLatestValidSnapshot).toHaveBeenCalledWith(
+      validUuid,
+      "2026-09-19",
+    );
+    expect(mockGetSnapshotDetail).not.toHaveBeenCalled();
+  });
+
   it("D11, D12: Snapshot authority calls getLatestValidSnapshot, and if null does NOT call getSnapshotDetail", async () => {
     mockGetLatestValidSnapshot.mockResolvedValueOnce(null);
 

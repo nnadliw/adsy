@@ -69,6 +69,17 @@ export class DailyReportQueriesService {
       throw new Error("dateFrom cannot be greater than dateTo");
     }
 
+    let coverageFilters = sql``;
+    if (params.landingPageId) {
+      coverageFilters = sql`${coverageFilters} AND ib.landing_page_id = ${params.landingPageId}`;
+    }
+    if (params.dateFrom) {
+      coverageFilters = sql`${coverageFilters} AND ib.coverage_business_date >= ${params.dateFrom}`;
+    }
+    if (params.dateTo) {
+      coverageFilters = sql`${coverageFilters} AND ib.coverage_business_date <= ${params.dateTo}`;
+    }
+
     let webFilters = sql``;
     if (params.landingPageId) {
       webFilters = sql`${webFilters} AND ib.landing_page_id = ${params.landingPageId}`;
@@ -92,22 +103,43 @@ export class DailyReportQueriesService {
     }
 
     const universeSql = sql`
-      SELECT 
-        ib.landing_page_id, 
-        TO_CHAR(wt.transaction_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS business_date
-      FROM website_transactions wt
-      JOIN import_batches ib ON wt.import_batch_id = ib.id
-      WHERE wt.status IN ('SUCCESS', 'WAITING') ${webFilters}
-      GROUP BY ib.landing_page_id, TO_CHAR(wt.transaction_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')
-      
-      UNION
-      
-      SELECT 
-        ps.landing_page_id, 
-        TO_CHAR(ps.business_date, 'YYYY-MM-DD') AS business_date
-      FROM pixel_snapshots ps
-      WHERE ps.status = 'VALID' ${metaFilters}
-      GROUP BY ps.landing_page_id, TO_CHAR(ps.business_date, 'YYYY-MM-DD')
+      SELECT
+        evidence.landing_page_id,
+        evidence.business_date,
+        BOOL_OR(evidence.has_confirmed_coverage) AS has_confirmed_coverage
+      FROM (
+        SELECT
+          ib.landing_page_id,
+          TO_CHAR(ib.coverage_business_date, 'YYYY-MM-DD') AS business_date,
+          TRUE AS has_confirmed_coverage
+        FROM import_batches ib
+        WHERE ib.status = 'CONFIRMED'
+          AND ib.coverage_business_date IS NOT NULL
+          ${coverageFilters}
+        GROUP BY ib.landing_page_id, ib.coverage_business_date
+
+        UNION ALL
+
+        SELECT
+          ib.landing_page_id,
+          TO_CHAR(wt.transaction_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS business_date,
+          FALSE AS has_confirmed_coverage
+        FROM website_transactions wt
+        JOIN import_batches ib ON wt.import_batch_id = ib.id
+        WHERE wt.status IN ('SUCCESS', 'WAITING') ${webFilters}
+        GROUP BY ib.landing_page_id, TO_CHAR(wt.transaction_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')
+
+        UNION ALL
+
+        SELECT
+          ps.landing_page_id,
+          TO_CHAR(ps.business_date, 'YYYY-MM-DD') AS business_date,
+          FALSE AS has_confirmed_coverage
+        FROM pixel_snapshots ps
+        WHERE ps.status = 'VALID' ${metaFilters}
+        GROUP BY ps.landing_page_id, TO_CHAR(ps.business_date, 'YYYY-MM-DD')
+      ) AS evidence
+      GROUP BY evidence.landing_page_id, evidence.business_date
     `;
 
     const countQuery = sql`SELECT COUNT(*)::int as total FROM (${universeSql}) AS count_sq`;
@@ -125,7 +157,8 @@ export class DailyReportQueriesService {
       SELECT 
         u.landing_page_id,
         lp.name AS landing_page_name,
-        u.business_date
+        u.business_date,
+        u.has_confirmed_coverage
       FROM (${universeSql}) AS u
       JOIN landing_pages lp ON u.landing_page_id = lp.id
       ORDER BY u.business_date DESC, lp.name ASC, u.landing_page_id ASC
@@ -138,6 +171,7 @@ export class DailyReportQueriesService {
       landing_page_id: string;
       landing_page_name: string;
       business_date: string;
+      has_confirmed_coverage: boolean;
     }>;
 
     const lpIds = Array.from(
@@ -251,16 +285,38 @@ export class DailyReportQueriesService {
       const snapId = latestSnapshotMap.get(key);
       const meta = snapId ? metaDataMap.get(snapId) : null;
 
-      const hasWeb = !!web;
+      const webAggregatePresent = !!web;
+      const hasConfirmedCoverage = r.has_confirmed_coverage;
+      const hasWebsiteMetrics = webAggregatePresent || hasConfirmedCoverage;
       const hasMeta = !!snapId;
 
       // Website core metrics
-      const successRevenue = hasWeb ? BigInt(web.success_revenue) : null;
-      const waitingRevenue = hasWeb ? BigInt(web.waiting_revenue) : null;
-      const websiteRevenue = hasWeb ? successRevenue! + waitingRevenue! : null;
-      const successLeads = hasWeb ? web.success_leads : null;
-      const waitingLeads = hasWeb ? web.waiting_leads : null;
-      const websiteAcquisition = hasWeb ? successLeads! + waitingLeads! : null;
+      const successRevenue = webAggregatePresent
+        ? BigInt(web.success_revenue)
+        : hasConfirmedCoverage
+          ? 0n
+          : null;
+      const waitingRevenue = webAggregatePresent
+        ? BigInt(web.waiting_revenue)
+        : hasConfirmedCoverage
+          ? 0n
+          : null;
+      const websiteRevenue = hasWebsiteMetrics
+        ? successRevenue! + waitingRevenue!
+        : null;
+      const successLeads = webAggregatePresent
+        ? web.success_leads
+        : hasConfirmedCoverage
+          ? 0
+          : null;
+      const waitingLeads = webAggregatePresent
+        ? web.waiting_leads
+        : hasConfirmedCoverage
+          ? 0
+          : null;
+      const websiteAcquisition = hasWebsiteMetrics
+        ? successLeads! + waitingLeads!
+        : null;
 
       // Meta core metrics (if snapshot exists but no items, defaults to 0)
       const metaLeads = hasMeta ? (meta ? meta.meta_leads : 0) : null;
@@ -295,11 +351,11 @@ export class DailyReportQueriesService {
       };
 
       const conversionValueGap =
-        hasMeta && hasWeb
+        hasMeta && hasWebsiteMetrics
           ? (metaConversionValue! - websiteRevenue!).toString()
           : null;
       const acquisitionGap =
-        hasMeta && hasWeb ? metaLeads! - websiteAcquisition! : null;
+        hasMeta && hasWebsiteMetrics ? metaLeads! - websiteAcquisition! : null;
       const successRevenueRate = computeRatio(successRevenue, websiteRevenue);
       const successAcquisitionRate = computeRatioNum(
         successLeads,
