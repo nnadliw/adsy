@@ -15,6 +15,7 @@ export interface ImportHistoryRow {
   landingPageName: string | null;
   uploadedByEmail: string;
   fileTimestamp: Date | null;
+  coverageBusinessDate: string | null;
   createdAt: Date;
   status: "PENDING_REVIEW" | "CONFIRMED" | "ABORTED";
   validCount: number;
@@ -69,6 +70,7 @@ export class ImportQueriesService {
         landingPageName: landingPages.name,
         uploadedByEmail: users.email,
         fileTimestamp: importBatches.fileTimestamp,
+        coverageBusinessDate: importBatches.coverageBusinessDate,
         createdAt: importBatches.createdAt,
         status: importBatches.status,
         validCount: importBatches.validCount,
@@ -111,31 +113,41 @@ export class ImportQueriesService {
       throw new Error("Forbidden: Insufficient role for website imports read");
     }
 
-    const batch = await db
-      .select({
-        id: importBatches.id,
-        fileName: importBatches.fileName,
-        landingPageName: landingPages.name,
-        uploadedByEmail: users.email,
-        fileTimestamp: importBatches.fileTimestamp,
-        createdAt: importBatches.createdAt,
-        status: importBatches.status,
-        validCount: importBatches.validCount,
-        rejectedCount: importBatches.rejectedCount,
-        insertedCount: importBatches.insertedCount,
-        updatedCount: importBatches.updatedCount,
-        unchangedCount: importBatches.unchangedCount,
-        staleCount: importBatches.staleCount,
-        conflictCount: importBatches.conflictCount,
-        stagedData: importBatches.stagedData,
-        reconciliationOutcomes: importBatches.reconciliationOutcomes,
-      })
-      .from(importBatches)
-      .leftJoin(users, eq(importBatches.uploadedBy, users.id))
-      .leftJoin(landingPages, eq(importBatches.landingPageId, landingPages.id))
-      .where(eq(importBatches.id, batchId))
-      .limit(1);
+    try {
+      const batchRes = await db
+        .select({
+          id: importBatches.id,
+          fileName: importBatches.fileName,
+          landingPageName: landingPages.name,
+          uploadedByEmail: users.email,
+          fileTimestamp: importBatches.fileTimestamp,
+          coverageBusinessDate: importBatches.coverageBusinessDate,
+          createdAt: importBatches.createdAt,
+          status: importBatches.status,
+          totalRows: importBatches.totalRows,
+          validCount: importBatches.validCount,
+          rejectedCount: importBatches.rejectedCount,
+          insertedCount: importBatches.insertedCount,
+          updatedCount: importBatches.updatedCount,
+          unchangedCount: importBatches.unchangedCount,
+          staleCount: importBatches.staleCount,
+          conflictCount: importBatches.conflictCount,
+          stagedData: importBatches.stagedData,
+          reconciliationOutcomes: importBatches.reconciliationOutcomes,
+        })
+        .from(importBatches)
+        .leftJoin(users, eq(importBatches.uploadedBy, users.id))
+        .leftJoin(
+          landingPages,
+          eq(importBatches.landingPageId, landingPages.id),
+        )
+        .where(eq(importBatches.id, batchId))
+        .limit(1);
 
-    return batch.length > 0 ? batch[0] : null;
+      return batchRes[0] || null;
+    } catch (err) {
+      console.error(err);
+      return null;
+    }
   }
 }

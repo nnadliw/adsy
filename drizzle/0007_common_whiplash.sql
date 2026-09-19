@@ -1,0 +1,2 @@
+ALTER TABLE "import_batches" ADD COLUMN "coverage_business_date" date;--> statement-breakpoint
+CREATE INDEX "import_batches_coverage_idx" ON "import_batches" USING btree ("landing_page_id","coverage_business_date","status");

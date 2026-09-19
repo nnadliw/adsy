@@ -27,7 +27,7 @@ describe("ConfirmWebsiteImportService", () => {
             },
           },
           execute: vi.fn().mockResolvedValue({
-            rows: [{ id: "batch-1", status: "ABORTED", staged_data: {} }],
+            rows: [{ id: "batch-1", status: "ABORTED", staged_data: {}, coverage_business_date: new Date() }],
           }),
         };
         return cb(mockTx as unknown as never);
@@ -48,7 +48,7 @@ describe("ConfirmWebsiteImportService", () => {
             },
           },
           execute: vi.fn().mockResolvedValue({
-            rows: [{ id: "batch-1", status: "CONFIRMED", staged_data: {} }],
+            rows: [{ id: "batch-1", status: "CONFIRMED", staged_data: {}, coverage_business_date: new Date() }],
           }),
         };
         return cb(mockTx as unknown as never);
@@ -57,6 +57,27 @@ describe("ConfirmWebsiteImportService", () => {
 
     const result = await service.confirmBatch("batch-1", "user-1");
     expect(result).toBe("ALREADY_CONFIRMED");
+  });
+
+  it("fails with NULL_COVERAGE_DATE if batch coverage is missing", async () => {
+    vi.mocked(db.transaction).mockImplementation(
+      async (cb: Parameters<typeof db.transaction>[0]) => {
+        const mockTx = {
+          query: {
+            importBatches: {
+              findFirst: vi.fn().mockResolvedValue({ id: "batch-1" }),
+            },
+          },
+          execute: vi.fn().mockResolvedValue({
+            rows: [{ id: "batch-1", status: "PENDING_REVIEW", staged_data: { rows: [] }, coverage_business_date: null }],
+          }),
+        };
+        return cb(mockTx as unknown as never);
+      },
+    );
+
+    const result = await service.confirmBatch("batch-1", "user-1");
+    expect(result).toBe("NULL_COVERAGE_DATE");
   });
 
   it("processes a mixed batch correctly and maps IDs to versions correctly", async () => {
@@ -153,6 +174,7 @@ describe("ConfirmWebsiteImportService", () => {
                     id: "batch-1",
                     status: "PENDING_REVIEW",
                     file_timestamp: "2024-01-01T11:00:00Z",
+                    coverage_business_date: new Date(),
                     valid_count: 6, // 6 valid rows
                     staged_data: {
                       v: 1,

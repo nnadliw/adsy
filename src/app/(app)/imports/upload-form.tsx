@@ -79,6 +79,25 @@ export function UploadForm({ landingPages }: { landingPages: LandingPage[] }) {
 
       <div className="space-y-2">
         <label
+          htmlFor="coverageBusinessDate"
+          className="block text-sm font-medium text-slate-700"
+        >
+          Tanggal Data
+        </label>
+        <input
+          id="coverageBusinessDate"
+          name="coverageBusinessDate"
+          type="date"
+          required
+          className="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        />
+        <p className="text-xs text-slate-500">
+          Tanggal bisnis yang dicakup oleh file ini.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <label
           htmlFor="file"
           className="block text-sm font-medium text-slate-700"
         >

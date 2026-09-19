@@ -59,6 +59,24 @@ export async function uploadWebsiteWorkbookAction(
     return { error: "Invalid or inactive Landing Page selected" };
   }
 
+  const coverageBusinessDate = formData.get("coverageBusinessDate") as string;
+  if (!coverageBusinessDate) {
+    return { error: "Tanggal Data (Business Date) is required" };
+  }
+
+  // Validate date (YYYY-MM-DD) strict Gregorian
+  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+  if (!dateRegex.test(coverageBusinessDate)) {
+    return { error: "Tanggal Data format harus YYYY-MM-DD" };
+  }
+  const parsedCoverageDate = new Date(coverageBusinessDate);
+  if (
+    isNaN(parsedCoverageDate.getTime()) ||
+    parsedCoverageDate.toISOString().slice(0, 10) !== coverageBusinessDate
+  ) {
+    return { error: "Tanggal kalender tidak valid" };
+  }
+
   // Read file into Uint8Array
   const arrayBuffer = await file.arrayBuffer();
   const buffer = new Uint8Array(arrayBuffer);
@@ -150,6 +168,7 @@ export async function uploadWebsiteWorkbookAction(
           fileName: storedFile.fileName,
           storageKey: storedFile.storageKey,
           fileTimestamp: parseResult.sourceExportTimestamp || null,
+          coverageBusinessDate,
           uploadedBy: session.user.id,
           status: "PENDING_REVIEW",
           totalRows: parseResult.totalTransactionRows,

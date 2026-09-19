@@ -90,6 +90,7 @@ describe("uploadWebsiteWorkbookAction", () => {
 
     const formData = new FormData();
     formData.append("landingPageId", "lp-1");
+    formData.append("coverageBusinessDate", "2026-09-19");
     // Append fake file
     const file = new File(["dummy"], "dummy.xlsx", {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -147,6 +148,7 @@ describe("uploadWebsiteWorkbookAction", () => {
 
     const formData = new FormData();
     formData.append("landingPageId", "lp-1");
+    formData.append("coverageBusinessDate", "2026-09-19");
     const file = new File(["dummy"], "valid.xlsx", {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
@@ -278,6 +280,7 @@ describe("uploadWebsiteWorkbookAction", () => {
 
     const formData1 = new FormData();
     formData1.append("landingPageId", "lp-1");
+    formData1.append("coverageBusinessDate", "2026-09-19");
     formData1.append(
       "file",
       new File(["dup"], "same.xlsx", {
@@ -302,6 +305,7 @@ describe("uploadWebsiteWorkbookAction", () => {
 
     const formData2 = new FormData();
     formData2.append("landingPageId", "lp-1");
+    formData2.append("coverageBusinessDate", "2026-09-19");
     formData2.append(
       "file",
       new File(["dup"], "same.xlsx", {
@@ -315,5 +319,48 @@ describe("uploadWebsiteWorkbookAction", () => {
 
     // the actual distinct mock store calls have run!
     expect(mockStorageStore).toHaveBeenCalledTimes(2);
+  });
+
+  describe("Date validation (B1-B4)", () => {
+    it("rejects blank date", async () => {
+      // @ts-expect-error mock
+      vi.mocked(sessionModule.getCurrentSession).mockResolvedValue({ user: { role: "ADMIN" } });
+      const formData = new FormData();
+      formData.append("landingPageId", "lp-1");
+      formData.append("file", new File(["dummy"], "a.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      // @ts-expect-error mock
+      vi.mocked(db.query.landingPages.findFirst).mockResolvedValue({ id: "lp-1", status: "ACTIVE" });
+
+      const result = await uploadWebsiteWorkbookAction(null, formData);
+      expect(result).toEqual({ error: "Tanggal Data (Business Date) is required" });
+    });
+
+    it("rejects malformed date", async () => {
+      // @ts-expect-error mock
+      vi.mocked(sessionModule.getCurrentSession).mockResolvedValue({ user: { role: "ADMIN" } });
+      const formData = new FormData();
+      formData.append("landingPageId", "lp-1");
+      formData.append("coverageBusinessDate", "19-09-2026");
+      formData.append("file", new File(["dummy"], "a.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      // @ts-expect-error mock
+      vi.mocked(db.query.landingPages.findFirst).mockResolvedValue({ id: "lp-1", status: "ACTIVE" });
+
+      const result = await uploadWebsiteWorkbookAction(null, formData);
+      expect(result).toEqual({ error: "Tanggal Data format harus YYYY-MM-DD" });
+    });
+
+    it("rejects impossible Gregorian date (e.g., Feb 30)", async () => {
+      // @ts-expect-error mock
+      vi.mocked(sessionModule.getCurrentSession).mockResolvedValue({ user: { role: "ADMIN" } });
+      const formData = new FormData();
+      formData.append("landingPageId", "lp-1");
+      formData.append("coverageBusinessDate", "2026-02-30");
+      formData.append("file", new File(["dummy"], "a.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      // @ts-expect-error mock
+      vi.mocked(db.query.landingPages.findFirst).mockResolvedValue({ id: "lp-1", status: "ACTIVE" });
+
+      const result = await uploadWebsiteWorkbookAction(null, formData);
+      expect(result).toEqual({ error: "Tanggal kalender tidak valid" });
+    });
   });
 });

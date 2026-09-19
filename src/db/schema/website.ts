@@ -12,6 +12,7 @@ import {
   check,
   foreignKey,
   unique,
+  date,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -65,6 +66,7 @@ export const importBatches = pgTable(
     fileName: text("file_name").notNull(),
     storageKey: text("storage_key").notNull(),
     fileTimestamp: timestamp("file_timestamp", { withTimezone: true }),
+    coverageBusinessDate: date("coverage_business_date"),
     uploadedBy: text("uploaded_by")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
@@ -92,6 +94,11 @@ export const importBatches = pgTable(
     index("import_batches_landing_page_idx").on(table.landingPageId),
     index("import_batches_status_idx").on(table.status),
     index("import_batches_uploaded_by_idx").on(table.uploadedBy),
+    index("import_batches_coverage_idx").on(
+      table.landingPageId,
+      table.coverageBusinessDate,
+      table.status,
+    ),
   ],
 );
 

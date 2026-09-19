@@ -19,6 +19,12 @@ export function ConfirmForm({ batchId }: { batchId: string }) {
               "Cannot confirm this batch. The batch may have been aborted or is in an invalid state.",
           };
         }
+        if (result === "NULL_COVERAGE_DATE") {
+          return {
+            error:
+              "Cannot confirm this legacy batch because it is missing a coverage date.",
+          };
+        }
         return { success: true };
       } catch (err: unknown) {
         return {

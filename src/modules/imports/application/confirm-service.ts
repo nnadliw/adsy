@@ -27,7 +27,7 @@ export class ConfirmWebsiteImportService {
 
       // Lock row natively
       const lockedBatchRes = await tx.execute(
-        sql`SELECT id, status, "staged_data", "file_timestamp", "valid_count" FROM import_batches WHERE id = ${batchId} FOR UPDATE`,
+        sql`SELECT id, status, "staged_data", "file_timestamp", "valid_count", "coverage_business_date" FROM import_batches WHERE id = ${batchId} FOR UPDATE`,
       );
 
       const lockedBatch = (lockedBatchRes as any).rows[0] as
@@ -40,6 +40,10 @@ export class ConfirmWebsiteImportService {
 
       if (lockedBatch.status !== "PENDING_REVIEW") {
         return "INVALID_BATCH_STATUS";
+      }
+
+      if (!lockedBatch.coverage_business_date) {
+        return "NULL_COVERAGE_DATE";
       }
 
       const stagedData = lockedBatch.staged_data as StagedData | null;

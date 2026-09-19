@@ -69,6 +69,20 @@ export default async function BatchDetailPage({
     );
   };
 
+  const fmtDateOnly = (d: string | null) => {
+    if (!d) return "-";
+    // d is expected to be a YYYY-MM-DD string from the database
+    const parts = d.split("-");
+    if (parts.length === 3) {
+      return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+    const date = new Date(d);
+    const day = date.getDate().toString().padStart(2, "0");
+    const month = (date.getMonth() + 1).toString().padStart(2, "0");
+    const year = date.getFullYear();
+    return `${day}-${month}-${year}`;
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <div className="flex items-center justify-between">
@@ -132,6 +146,14 @@ export default async function BatchDetailPage({
             title={batch.fileName}
           >
             {batch.fileName}
+          </div>
+        </div>
+        <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
+          <div className="text-xs text-slate-500 font-semibold uppercase">
+            Cakupan Data
+          </div>
+          <div className="mt-1 text-sm font-medium">
+            {fmtDateOnly(batch.coverageBusinessDate)}
           </div>
         </div>
         <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
