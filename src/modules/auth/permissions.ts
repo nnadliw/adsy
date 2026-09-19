@@ -7,6 +7,7 @@ export const PERMISSIONS = {
   MANAGE_ATTRIBUTION_MAPPINGS: "manage:attribution-mappings",
   IMPORT_WEBSITE_DATA: "operate:imports",
   CREATE_SNAPSHOT: "operate:snapshots",
+  MANAGE_SNAPSHOTS: "manage:snapshots",
   VIEW_REPORTS: "view:reports",
 } as const;
 

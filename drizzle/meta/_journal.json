@@ -43,6 +43,13 @@
       "when": 1789661309481,
       "tag": "0005_short_fenris",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1789776854839,
+      "tag": "0006_round_mother_askani",
+      "breakpoints": true
     }
   ]
 }
