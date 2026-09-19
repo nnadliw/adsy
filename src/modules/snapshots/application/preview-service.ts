@@ -14,6 +14,50 @@ export interface PixelSnapshotPreviewRequest {
   readonly businessDate: string; // YYYY-MM-DD
 }
 
+export function resolveBusinessDateBounds(businessDate: string): {
+  startInclusive: Date;
+  endExclusive: Date;
+} {
+  const dateMatch = businessDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!dateMatch) {
+    throw new Error("Invalid businessDate format. Must be YYYY-MM-DD.");
+  }
+
+  const [, yearStr, monthStr, dayStr] = dateMatch;
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10);
+  const day = parseInt(dayStr, 10);
+
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() + 1 !== month ||
+    d.getUTCDate() !== day
+  ) {
+    throw new Error("Invalid calendar date.");
+  }
+
+  const startInclusiveStr = `${businessDate}T00:00:00+07:00`;
+  const startInclusive = new Date(startInclusiveStr);
+  const endExclusive = new Date(startInclusive);
+  endExclusive.setDate(endExclusive.getDate() + 1);
+
+  if (isNaN(startInclusive.getTime())) {
+    throw new Error("Invalid business date bounds");
+  }
+
+  return { startInclusive, endExclusive };
+}
+
+export function computeCampaignMembershipFingerprint(
+  campaignIds: string[],
+): string {
+  const canonicalIds = [...campaignIds].sort();
+  const fingerprintInput = JSON.stringify(canonicalIds);
+  return createHash("sha256").update(fingerprintInput).digest("hex");
+}
+
+
 export type WebsiteDataStatus = "AVAILABLE" | "UNKNOWN" | "NOT_IMPORTED";
 
 export interface PreviewCampaignRow {
@@ -44,24 +88,9 @@ export async function getPixelSnapshotPreview(
   request: PixelSnapshotPreviewRequest,
 ): Promise<PixelSnapshotPreview> {
   // 1. Validate date format and real calendar date
-  const dateMatch = request.businessDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!dateMatch) {
-    throw new Error("Invalid businessDate format. Must be YYYY-MM-DD.");
-  }
-
-  const [, yearStr, monthStr, dayStr] = dateMatch;
-  const year = parseInt(yearStr, 10);
-  const month = parseInt(monthStr, 10);
-  const day = parseInt(dayStr, 10);
-
-  const d = new Date(Date.UTC(year, month - 1, day));
-  if (
-    d.getUTCFullYear() !== year ||
-    d.getUTCMonth() + 1 !== month ||
-    d.getUTCDate() !== day
-  ) {
-    throw new Error("Invalid calendar date.");
-  }
+  const { startInclusive, endExclusive } = resolveBusinessDateBounds(
+    request.businessDate,
+  );
 
   // 2. Fetch authoritative LP
   const lp = await db.query.landingPages.findFirst({
@@ -72,15 +101,7 @@ export async function getPixelSnapshotPreview(
     throw new Error(`Landing Page not found: ${request.landingPageId}`);
   }
 
-  // 3. Date Boundaries in Asia/Jakarta
-  const startInclusiveStr = `${request.businessDate}T00:00:00+07:00`;
-  const startInclusive = new Date(startInclusiveStr);
-  const endExclusive = new Date(startInclusive);
-  endExclusive.setDate(endExclusive.getDate() + 1);
-
-  if (isNaN(startInclusive.getTime())) {
-    throw new Error("Invalid business date bounds");
-  }
+  // 3. Date Boundaries in Asia/Jakarta (already resolved in step 1)
 
   // 4. Fetch Active Campaigns with Deterministic Ordering
   const activeCampaigns = await db
@@ -107,11 +128,8 @@ export async function getPixelSnapshotPreview(
 
   // 5. Generate Fingerprint
   const campaignIds = activeCampaigns.map((c) => c.metaCampaignId);
-  const canonicalIds = [...campaignIds].sort();
-  const fingerprintInput = JSON.stringify(canonicalIds);
-  const campaignMembershipFingerprint = createHash("sha256")
-    .update(fingerprintInput)
-    .digest("hex");
+  const campaignMembershipFingerprint =
+    computeCampaignMembershipFingerprint(campaignIds);
 
   // 6. Grouped Website Query
   // Check if there's any website data at all for this LP/Date (regardless of SUCCESS/WAITING or attribution)
