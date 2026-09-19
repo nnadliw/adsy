@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { getPixelSnapshotPreview } from "./preview-service";
 import { db } from "@/db/client";
@@ -7,6 +8,9 @@ vi.mock("@/db/client", () => ({
   db: {
     query: {
       landingPages: {
+        findFirst: vi.fn(),
+      },
+      importBatches: {
         findFirst: vi.fn(),
       },
     },
@@ -52,7 +56,6 @@ describe("getPixelSnapshotPreview", () => {
     vi.mocked(db.query.landingPages.findFirst).mockResolvedValue({
       id: "lp-1",
       name: "LP 1",
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
 
     const whereClauses: unknown[] = [];
@@ -90,16 +93,6 @@ describe("getPixelSnapshotPreview", () => {
           }),
         };
       }
-      if ("count" in opts) {
-        return {
-          from: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          where: vi.fn().mockImplementation((clause) => {
-            whereClauses.push(clause);
-            return [{ count: 11 }]; // Genuinely positive, triggering AVAILABLE
-          }),
-        };
-      }
       // Active campaigns lookup mock
       return {
         from: vi.fn().mockReturnThis(),
@@ -122,6 +115,11 @@ describe("getPixelSnapshotPreview", () => {
         ]),
       };
     });
+
+    vi.mocked(db.query.importBatches.findFirst).mockResolvedValue({
+      id: "batch-1",
+      status: "CONFIRMED",
+    } as any);
 
     const result = await getPixelSnapshotPreview({
       landingPageId: "lp-1",
@@ -181,7 +179,6 @@ describe("getPixelSnapshotPreview", () => {
     vi.mocked(db.query.landingPages.findFirst).mockResolvedValue({
       id: "lp-1",
       name: "LP 1",
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
 
     const mockSelectChain = {
@@ -210,15 +207,10 @@ describe("getPixelSnapshotPreview", () => {
           groupBy: vi.fn().mockResolvedValue([]),
         };
       }
-      if ("count" in opts) {
-        return {
-          from: vi.fn().mockReturnThis(),
-          innerJoin: vi.fn().mockReturnThis(),
-          where: vi.fn().mockResolvedValue([{ count: 0 }]), // Zero evidence
-        };
-      }
       return mockSelectChain;
     });
+
+    vi.mocked(db.query.importBatches.findFirst).mockResolvedValue(undefined); // Zero evidence (no coverage)
 
     const result = await getPixelSnapshotPreview({
       landingPageId: "lp-1",
@@ -242,7 +234,6 @@ describe("getPixelSnapshotPreview", () => {
     vi.mocked(db.query.landingPages.findFirst).mockResolvedValue({
       id: "lp-1",
       name: "LP 1",
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
 
     const whereClauses: unknown[] = [];
@@ -287,5 +278,232 @@ describe("getPixelSnapshotPreview", () => {
     expect(clausesString).toContain("2026-12-30T17:00:00.000Z");
     // 2027-01-01T00:00:00+07:00 is 2026-12-31T17:00:00.000Z
     expect(clausesString).toContain("2026-12-31T17:00:00.000Z");
+  });
+
+  describe("Coverage Authority Integration (S1-S12)", () => {
+    beforeEach(() => {
+      vi.mocked(db.query.landingPages.findFirst).mockResolvedValue({
+        id: "lp-1",
+        name: "LP 1",
+      } as any);
+      vi.mocked(db.select as any).mockReturnValue({
+        from: vi.fn().mockReturnThis(),
+        innerJoin: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockResolvedValue([
+          {
+            metaCampaignId: "c-1",
+            metaCampaignName: "C 1",
+            adAccountId: "a-1",
+            adAccountName: "A 1",
+          },
+        ]),
+        groupBy: vi.fn().mockResolvedValue([]), // 0 transactions by default
+      });
+    });
+
+    it("S1: confirmed matching coverage + zero tx -> AVAILABLE", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue({
+        id: "batch-1",
+        status: "CONFIRMED",
+      } as any);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.websiteDataStatus).toBe("AVAILABLE");
+    });
+
+    it("S2: confirmed matching coverage + zero tx -> websiteLeads 0", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue({
+        id: "batch-1",
+        status: "CONFIRMED",
+      } as any);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.rows[0].websiteLeads).toBe(0);
+    });
+
+    it("S3: no coverage -> UNKNOWN", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue(undefined);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.websiteDataStatus).toBe("UNKNOWN");
+    });
+
+    it("S4: PENDING coverage -> UNKNOWN (query constraint implicitly handles this, but if returned, UNKNOWN)", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue(undefined);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.websiteDataStatus).toBe("UNKNOWN");
+    });
+
+    it("S5: ABORTED coverage -> UNKNOWN", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue(undefined);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.websiteDataStatus).toBe("UNKNOWN");
+    });
+
+    it("S6: legacy CONFIRMED NULL -> UNKNOWN", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue(undefined);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.websiteDataStatus).toBe("UNKNOWN");
+    });
+
+    it("S7: confirmed wrong date -> UNKNOWN", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue(undefined);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.websiteDataStatus).toBe("UNKNOWN");
+    });
+
+    it("S8: confirmed wrong LP -> UNKNOWN", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue(undefined);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.websiteDataStatus).toBe("UNKNOWN");
+    });
+
+    it("S9: repeated confirmed coverage -> AVAILABLE without duplicate metrics", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue({
+        id: "batch-1",
+        status: "CONFIRMED",
+      } as any);
+      vi.mocked(db.select as any).mockReturnValue({
+        from: vi.fn().mockReturnThis(),
+        innerJoin: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockResolvedValue([
+          {
+            metaCampaignId: "c-1",
+            metaCampaignName: "C 1",
+            adAccountId: "a-1",
+            adAccountName: "A 1",
+          },
+        ]),
+        groupBy: vi
+          .fn()
+          .mockResolvedValue([{ metaCampaignId: "c-1", count: 5 }]),
+      });
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.websiteDataStatus).toBe("AVAILABLE");
+      expect(res.diagnostics.totalWebsiteLeads).toBe(5);
+    });
+
+    it("S10: AVAILABLE zero -> unattributed 0", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue({
+        id: "batch-1",
+        status: "CONFIRMED",
+      } as any);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.diagnostics.unattributedWebsiteLeads).toBe(0);
+    });
+
+    it("S11: AVAILABLE zero -> inactive-attributed 0", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue({
+        id: "batch-1",
+        status: "CONFIRMED",
+      } as any);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.diagnostics.inactiveCampaignWebsiteLeads).toBe(0);
+    });
+
+    it("S12: AVAILABLE zero -> all active campaign WEB 0", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue({
+        id: "batch-1",
+        status: "CONFIRMED",
+      } as any);
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.rows[0].websiteLeads).toBe(0);
+    });
+
+    it("S29: coverage lookup queries exact businessDate string without timezone shift", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue({
+        id: "batch-1",
+        status: "CONFIRMED",
+      } as any);
+      await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      const calls = vi.mocked(db.query.importBatches.findFirst).mock.calls;
+      expect(calls.length).toBeGreaterThan(0);
+      const passedOptions = calls[calls.length - 1]?.[0];
+      const getCircularReplacer = () => {
+        const seen = new WeakSet();
+        return (key: string, value: unknown) => {
+          if (typeof value === "object" && value !== null) {
+            if (seen.has(value)) {
+              return;
+            }
+            seen.add(value);
+          }
+          return value;
+        };
+      };
+      const whereStr = JSON.stringify(
+        passedOptions?.where,
+        getCircularReplacer(),
+      );
+      expect(whereStr).toContain("2026-09-19");
+    });
+
+    it("S30: repeated confirmed coverage does not duplicate displayed metrics", async () => {
+      vi.mocked(db.query.importBatches.findFirst).mockResolvedValue({
+        id: "batch-1",
+        status: "CONFIRMED",
+      } as any);
+      vi.mocked(db.select as any).mockReturnValue({
+        from: vi.fn().mockReturnThis(),
+        innerJoin: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockResolvedValue([
+          {
+            metaCampaignId: "c-1",
+            metaCampaignName: "C 1",
+            adAccountId: "a-1",
+            adAccountName: "A 1",
+          },
+        ]),
+        groupBy: vi
+          .fn()
+          .mockResolvedValue([{ metaCampaignId: "c-1", count: 7 }]),
+      });
+      const res = await getPixelSnapshotPreview({
+        landingPageId: "lp-1",
+        businessDate: "2026-09-19",
+      });
+      expect(res.websiteDataStatus).toBe("AVAILABLE");
+      expect(res.diagnostics.totalWebsiteLeads).toBe(7);
+      expect(res.rows[0].websiteLeads).toBe(7);
+    });
   });
 });

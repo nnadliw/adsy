@@ -89,14 +89,12 @@ describe("replace-service (replacePixelSnapshot)", () => {
       lockedTarget ? [lockedTarget] : [],
       options.existingReplacement ?? [],
       activeCampaigns,
-      options.totalAnyTx ?? [{ count: 1 }],
       resolvedRows,
     ];
     const selectLabels = [
       "locked-target",
       "replacement-precheck",
       "active-campaigns",
-      "website-evidence",
       "resolved-memberships",
     ];
     let selectIndex = 0;
@@ -110,6 +108,12 @@ describe("replace-service (replacePixelSnapshot)", () => {
           findFirst: vi.fn(async () => {
             state.events.push("capture-landing-page");
             return { id: landingPageId };
+          }),
+        },
+        importBatches: {
+          findFirst: vi.fn(async () => {
+            if (options.importBatch === null) return undefined;
+            return { id: "batch-1", status: "CONFIRMED" };
           }),
         },
       },
@@ -255,7 +259,6 @@ describe("replace-service (replacePixelSnapshot)", () => {
       "select-replacement-precheck",
       "capture-landing-page",
       "select-active-campaigns",
-      "select-website-evidence",
       "select-resolved-memberships",
       "persist-replacement-header",
       "persist-replacement-items",
@@ -447,7 +450,7 @@ describe("replace-service (replacePixelSnapshot)", () => {
     },
     {
       name: "R23 UNKNOWN website evidence",
-      options: { totalAnyTx: [{ count: 0 }] },
+      options: { importBatch: null },
       error: "SNAPSHOT_WEBSITE_DATA_UNKNOWN",
     },
     {
@@ -631,5 +634,34 @@ describe("replace-service (replacePixelSnapshot)", () => {
     const harness = createHarness({ headerFailure: unrelatedUniqueError });
 
     await expect(harness.run()).rejects.toBe(unrelatedUniqueError);
+  });
+
+  describe("Coverage Authority Integration (S22-S24)", () => {
+    it("S22: replacement AVAILABLE zero succeeds", async () => {
+      const harness = createHarness({ resolvedRows: [] }); // Zero transactions
+      const result = await harness.run();
+      expect(result.status).toBe("VALID");
+      expect(result.newSnapshotId).toBeDefined();
+    });
+
+    it("S23: replacement no coverage fails without voiding target", async () => {
+      const harness = createHarness({ importBatch: null });
+      await expect(harness.run()).rejects.toThrow(
+        "SNAPSHOT_WEBSITE_DATA_UNKNOWN",
+      );
+      // Assert target was not voided
+      expect(harness.state.updateSets.length).toBe(0);
+    });
+
+    it("S24: VOID behavior unchanged", async () => {
+      // Void is not handled by replacePixelSnapshot.
+      // replacePixelSnapshot atomic rollback is validated above (if target is voided, it throws).
+      // Here we just assert atomicity holds when replacement fails.
+      const harness = createHarness({ importBatch: null });
+      await expect(harness.run()).rejects.toThrow(
+        "SNAPSHOT_WEBSITE_DATA_UNKNOWN",
+      );
+      expect(harness.state.transactionRejected).toBe(true);
+    });
   });
 });

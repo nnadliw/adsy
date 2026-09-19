@@ -57,7 +57,6 @@ export function computeCampaignMembershipFingerprint(
   return createHash("sha256").update(fingerprintInput).digest("hex");
 }
 
-
 export type WebsiteDataStatus = "AVAILABLE" | "UNKNOWN" | "NOT_IMPORTED";
 
 export interface PreviewCampaignRow {
@@ -131,27 +130,17 @@ export async function getPixelSnapshotPreview(
   const campaignMembershipFingerprint =
     computeCampaignMembershipFingerprint(campaignIds);
 
-  // 6. Grouped Website Query
-  // Check if there's any website data at all for this LP/Date (regardless of SUCCESS/WAITING or attribution)
-  const totalAnyTx = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(websiteTransactions)
-    .innerJoin(
-      importBatches,
-      eq(websiteTransactions.importBatchId, importBatches.id),
-    )
-    .where(
-      and(
-        eq(importBatches.landingPageId, request.landingPageId),
-        gte(websiteTransactions.transactionDate, startInclusive),
-        lt(websiteTransactions.transactionDate, endExclusive),
-      ),
-    );
+  // 6. Check authoritative import coverage
+  const confirmedCoverageBatch = await db.query.importBatches.findFirst({
+    where: and(
+      eq(importBatches.landingPageId, request.landingPageId),
+      eq(importBatches.coverageBusinessDate, request.businessDate),
+      eq(importBatches.status, "CONFIRMED"),
+    ),
+  });
 
-  const hasAnyTx = totalAnyTx[0].count > 0;
-  // Because Phase 3 does not persist an authoritative import coverage window for zero transactions,
-  // we must return UNKNOWN instead of NOT_IMPORTED when count is 0.
-  const websiteDataStatus: WebsiteDataStatus = hasAnyTx
+  const hasCoverage = !!confirmedCoverageBatch;
+  const websiteDataStatus: WebsiteDataStatus = hasCoverage
     ? "AVAILABLE"
     : "UNKNOWN";
 

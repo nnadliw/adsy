@@ -12,7 +12,7 @@ export function mapSnapshotErrorToBahasa(errorMsg: string): string {
     return "Data Campaign yang diajukan tidak sesuai dengan yang aktif saat ini.";
   }
   if (errorMsg.includes("SNAPSHOT_WEBSITE_DATA_UNKNOWN")) {
-    return "Data website belum tersedia untuk Landing Page dan tanggal ini.";
+    return "Data website untuk tanggal ini belum diimpor.";
   }
   if (errorMsg.includes("SNAPSHOT_TRANSACTION_VERSION_PROVENANCE_INVALID")) {
     return "Terjadi masalah pada sinkronisasi versi transaksi. Silakan coba lagi nanti.";

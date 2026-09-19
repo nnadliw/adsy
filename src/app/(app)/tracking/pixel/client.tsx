@@ -290,9 +290,22 @@ export function PixelClient({
       {initialPreview && !initialPreviewError && (
         <div className="space-y-6">
           {/* Diagnostics */}
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Status Data Website</h2>
+            {initialPreview.websiteDataStatus === "AVAILABLE" ? (
+              <span className="px-2.5 py-0.5 rounded-full bg-green-100 text-green-800 text-sm font-medium">
+                Sudah diimpor
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-sm font-medium">
+                Belum diimpor
+              </span>
+            )}
+          </div>
+
           {initialPreview.websiteDataStatus === "UNKNOWN" ? (
             <div className="p-4 bg-amber-50 text-amber-800 rounded-md border border-amber-200">
-              Data website belum tersedia untuk Landing Page dan tanggal ini.
+              Data website untuk Landing Page dan tanggal ini belum diimpor.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

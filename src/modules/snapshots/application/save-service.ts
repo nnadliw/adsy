@@ -159,23 +159,16 @@ export async function captureAndPersistSnapshotInTransaction(
     throw new Error("SNAPSHOT_CAMPAIGN_ITEM_SET_MISMATCH");
   }
 
-  // 6. Establish website data evidence
-  const totalAnyTx = await tx
-    .select({ count: sql<number>`count(*)::int` })
-    .from(websiteTransactions)
-    .innerJoin(
-      importBatches,
-      eq(websiteTransactions.importBatchId, importBatches.id),
-    )
-    .where(
-      and(
-        eq(importBatches.landingPageId, request.landingPageId),
-        gte(websiteTransactions.transactionDate, startInclusive),
-        lt(websiteTransactions.transactionDate, endExclusive),
-      ),
-    );
+  // 6. Check authoritative import coverage
+  const confirmedCoverageBatch = await tx.query.importBatches.findFirst({
+    where: and(
+      eq(importBatches.landingPageId, request.landingPageId),
+      eq(importBatches.coverageBusinessDate, request.businessDate),
+      eq(importBatches.status, "CONFIRMED"),
+    ),
+  });
 
-  if (totalAnyTx[0].count === 0) {
+  if (!confirmedCoverageBatch) {
     throw new Error("SNAPSHOT_WEBSITE_DATA_UNKNOWN");
   }
 

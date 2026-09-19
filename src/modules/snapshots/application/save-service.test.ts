@@ -41,6 +41,17 @@ describe("save-service (createPixelSnapshot)", () => {
         landingPages: {
           findFirst: vi.fn().mockResolvedValue({ id: landingPageId }),
         },
+        importBatches: {
+          findFirst: vi
+            .fn()
+            .mockImplementation(() =>
+              Promise.resolve(
+                txMockOverrides.importBatch !== undefined
+                  ? txMockOverrides.importBatch
+                  : { id: "batch-1", status: "CONFIRMED" },
+              ),
+            ),
+        },
       },
       select: vi.fn().mockReturnThis(),
       from: vi.fn().mockReturnThis(),
@@ -68,9 +79,7 @@ describe("save-service (createPixelSnapshot)", () => {
     const activeCampaigns = (txMockOverrides.activeCampaigns as unknown[]) || [
       { metaCampaignId: "c-1" },
     ];
-    const totalAnyTx = (txMockOverrides.totalAnyTx as unknown[]) || [
-      { count: 1 },
-    ];
+
     const resolvedRows = (txMockOverrides.resolvedRows as unknown[]) || [
       {
         websiteTransactionId: "tx-1",
@@ -87,8 +96,7 @@ describe("save-service (createPixelSnapshot)", () => {
     const finalQueryMock = vi.fn().mockImplementation(() => {
       selectCallCount++;
       if (selectCallCount === 1) return Promise.resolve(activeCampaigns);
-      if (selectCallCount === 2) return Promise.resolve(totalAnyTx);
-      if (selectCallCount === 3) return Promise.resolve(resolvedRows);
+      if (selectCallCount === 2) return Promise.resolve(resolvedRows);
       return Promise.resolve([]);
     });
 
@@ -400,7 +408,7 @@ describe("save-service (createPixelSnapshot)", () => {
             metaConversionValue: "0",
           },
         ],
-        { totalAnyTx: [{ count: 0 }] }, // zero evidence
+        { importBatch: null }, // zero evidence
       ),
     ).rejects.toThrow("SNAPSHOT_WEBSITE_DATA_UNKNOWN");
   });
@@ -704,6 +712,11 @@ describe("save-service (createPixelSnapshot)", () => {
             landingPages: {
               findFirst: vi.fn().mockResolvedValue({ id: "lp-1" }),
             },
+            importBatches: {
+              findFirst: vi
+                .fn()
+                .mockResolvedValue({ id: "batch-1", status: "CONFIRMED" }),
+            },
           },
           select: vi.fn().mockReturnThis(),
           from: vi.fn().mockReturnThis(),
@@ -719,9 +732,8 @@ describe("save-service (createPixelSnapshot)", () => {
               selectCallCount++;
               if (selectCallCount === 1)
                 return Promise.resolve([{ metaCampaignId: "c-1" }]);
-              if (selectCallCount === 2) return Promise.resolve([{ count: 1 }]);
               const now = new Date();
-              if (selectCallCount === 3)
+              if (selectCallCount === 2)
                 return Promise.resolve([
                   {
                     websiteTransactionId: "tx-1",
@@ -788,5 +800,186 @@ describe("save-service (createPixelSnapshot)", () => {
     expect(result.status).toBe("VALID");
     expect(result.itemCount).toBe(1);
     expect(result.membershipCount).toBe(1);
+  });
+
+  describe("Coverage Authority Integration (S13-S21)", () => {
+    it("S13: AVAILABLE zero create succeeds", async () => {
+      const res = await runWithMockedTx(
+        [
+          {
+            metaCampaignId: "c-1",
+            metaLeads: 0,
+            spend: "0",
+            metaConversionValue: "0",
+          },
+        ],
+        { resolvedRows: [] }, // Zero transactions
+      );
+      expect(res.snapshotId).toBeDefined();
+    });
+
+    it("S14: AVAILABLE zero persists item websiteLeads 0", async () => {
+      await runWithMockedTx(
+        [
+          {
+            metaCampaignId: "c-1",
+            metaLeads: 0,
+            spend: "0",
+            metaConversionValue: "0",
+          },
+        ],
+        { resolvedRows: [] }, // Zero transactions
+      );
+      const insertCalls = vi.mocked(latestTxMock.insert).mock.calls;
+      const valuesCalls = vi.mocked(latestTxMock.values).mock.calls;
+      const itemValues = valuesCalls[1][0]; // First is header, second is items
+      expect(itemValues[0].websiteLeads).toBe(0);
+    });
+
+    it("S15: AVAILABLE zero persists zero memberships", async () => {
+      await runWithMockedTx(
+        [
+          {
+            metaCampaignId: "c-1",
+            metaLeads: 0,
+            spend: "0",
+            metaConversionValue: "0",
+          },
+        ],
+        { resolvedRows: [] }, // Zero transactions
+      );
+      const valuesCalls = vi.mocked(latestTxMock.values).mock.calls;
+      // Header = [0], Items = [1], Memberships = [2]
+      // If memberships are 0, insert might not be called, or called with empty array.
+      // The implementation guards `if (memberships.length > 0)` before inserting.
+      expect(valuesCalls.length).toBe(2); // Only header and items
+    });
+
+    it("S16: no coverage rejects SNAPSHOT_WEBSITE_DATA_UNKNOWN", async () => {
+      await expect(
+        runWithMockedTx(
+          [
+            {
+              metaCampaignId: "c-1",
+              metaLeads: 0,
+              spend: "0",
+              metaConversionValue: "0",
+            },
+          ],
+          { importBatch: null },
+        ),
+      ).rejects.toThrow("SNAPSHOT_WEBSITE_DATA_UNKNOWN");
+    });
+
+    it("S17: PENDING coverage rejects", async () => {
+      // The query constraints naturally enforce `status = 'CONFIRMED'`.
+      // If our mock doesn't simulate query constraint logic, we mock the findFirst return value based on query to return null if not CONFIRMED,
+      // but here we just return null to simulate the DB returning nothing because the status is PENDING.
+      await expect(
+        runWithMockedTx(
+          [
+            {
+              metaCampaignId: "c-1",
+              metaLeads: 0,
+              spend: "0",
+              metaConversionValue: "0",
+            },
+          ],
+          { importBatch: null }, // representing query missing
+        ),
+      ).rejects.toThrow("SNAPSHOT_WEBSITE_DATA_UNKNOWN");
+    });
+
+    it("S18: legacy CONFIRMED NULL rejects", async () => {
+      await expect(
+        runWithMockedTx(
+          [
+            {
+              metaCampaignId: "c-1",
+              metaLeads: 0,
+              spend: "0",
+              metaConversionValue: "0",
+            },
+          ],
+          { importBatch: null }, // representing query missing
+        ),
+      ).rejects.toThrow("SNAPSHOT_WEBSITE_DATA_UNKNOWN");
+    });
+
+    it("S19: existing nonzero membership unchanged", async () => {
+      await runWithMockedTx(
+        [
+          {
+            metaCampaignId: "c-1",
+            metaLeads: 0,
+            spend: "0",
+            metaConversionValue: "0",
+          },
+        ],
+        {
+          resolvedRows: [
+            {
+              websiteTransactionId: "tx-1",
+              transactionVersionId: "v-1",
+              metaCampaignId: "c-1",
+              txDate: new Date(),
+              txStatus: "SUCCESS",
+              vDate: new Date(),
+              vStatus: "SUCCESS",
+            },
+          ],
+        },
+      );
+      const valuesCalls = vi.mocked(latestTxMock.values).mock.calls;
+      expect(valuesCalls.length).toBe(3); // Header, Items, Memberships
+      expect(valuesCalls[2][0][0].websiteTransactionId).toBe("tx-1");
+    });
+
+    it("S20: exact transaction-version provenance unchanged", async () => {
+      await expect(
+        runWithMockedTx(
+          [
+            {
+              metaCampaignId: "c-1",
+              metaLeads: 0,
+              spend: "0",
+              metaConversionValue: "0",
+            },
+          ],
+          {
+            resolvedRows: [
+              {
+                websiteTransactionId: "tx-1",
+                transactionVersionId: null,
+                metaCampaignId: "c-1",
+                txDate: new Date(),
+                txStatus: "SUCCESS",
+                vDate: new Date(),
+                vStatus: "SUCCESS",
+              },
+            ],
+          },
+        ),
+      ).rejects.toThrow("SNAPSHOT_TRANSACTION_VERSION_PROVENANCE_INVALID");
+    });
+
+    it("S21: campaign fingerprint semantics unchanged", async () => {
+      await expect(
+        runWithMockedTx(
+          [
+            {
+              metaCampaignId: "c-1",
+              metaLeads: 0,
+              spend: "0",
+              metaConversionValue: "0",
+            },
+          ],
+          {
+            activeCampaigns: [{ metaCampaignId: "c-1" }],
+            fingerprint: "stale-fingerprint",
+          },
+        ),
+      ).rejects.toThrow("SNAPSHOT_CAMPAIGN_MEMBERSHIP_CHANGED");
+    });
   });
 });

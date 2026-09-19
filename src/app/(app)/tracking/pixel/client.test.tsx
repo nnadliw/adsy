@@ -98,7 +98,7 @@ describe("PixelClient", () => {
     );
     expect(
       screen.getByText(
-        "Data website belum tersedia untuk Landing Page dan tanggal ini.",
+        "Data website untuk Landing Page dan tanggal ini belum diimpor.",
       ),
     ).toBeInTheDocument();
     // WEB and SLSH rendered as —
@@ -1020,5 +1020,72 @@ describe("PixelClient", () => {
         ],
       }),
     );
+  });
+
+  describe("Coverage Authority UI Semantics (S25-S28)", () => {
+    it("S25: AVAILABLE UI renders Sudah diimpor", () => {
+      render(
+        <PixelClient
+          activeLPs={[]}
+          initialPreview={mockPreviewAVAILABLE}
+          initialPreviewError={null}
+        />,
+      );
+      expect(screen.getByText("Sudah diimpor")).toBeInTheDocument();
+    });
+
+    it("S26: UNKNOWN UI renders Belum diimpor", () => {
+      render(
+        <PixelClient
+          activeLPs={[]}
+          initialPreview={mockPreviewUNKNOWN}
+          initialPreviewError={null}
+        />,
+      );
+      expect(screen.getByText("Belum diimpor")).toBeInTheDocument();
+    });
+
+    it("S27: true zero UI renders 0 for WEB leads", () => {
+      const mockZeroAvailable: PixelSnapshotPreview = {
+        ...mockPreviewAVAILABLE,
+        rows: [
+          {
+            metaCampaignId: "c-1",
+            metaCampaignName: "Camp 1",
+            adAccountId: "a-1",
+            adAccountName: "Acc 1",
+            websiteLeads: 0,
+          },
+        ],
+        diagnostics: {
+          totalWebsiteLeads: 0,
+          unattributedWebsiteLeads: 0,
+          inactiveCampaignWebsiteLeads: 0,
+        },
+      };
+      render(
+        <PixelClient
+          activeLPs={[]}
+          initialPreview={mockZeroAvailable}
+          initialPreviewError={null}
+        />,
+      );
+      expect(screen.getByText("Sudah diimpor")).toBeInTheDocument();
+      const cells = screen.getAllByRole("cell");
+      expect(cells[3]).toHaveTextContent("0");
+    });
+
+    it("S28: unknown UI renders — for WEB leads and SLSH", () => {
+      render(
+        <PixelClient
+          activeLPs={[]}
+          initialPreview={mockPreviewUNKNOWN}
+          initialPreviewError={null}
+        />,
+      );
+      expect(screen.getByText("Belum diimpor")).toBeInTheDocument();
+      const dashes = screen.getAllByText("—");
+      expect(dashes.length).toBeGreaterThanOrEqual(2);
+    });
   });
 });

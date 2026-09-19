@@ -32,7 +32,7 @@ describe("mapSnapshotErrorToBahasa", () => {
 
   it("maps SNAPSHOT_WEBSITE_DATA_UNKNOWN", () => {
     expect(mapSnapshotErrorToBahasa("SNAPSHOT_WEBSITE_DATA_UNKNOWN")).toBe(
-      "Data website belum tersedia untuk Landing Page dan tanggal ini.",
+      "Data website untuk tanggal ini belum diimpor.",
     );
   });
 
