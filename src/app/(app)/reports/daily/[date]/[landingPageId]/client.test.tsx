@@ -120,6 +120,98 @@ describe("DailyDetailClient", () => {
     expect(screen.getByText("Campaign Active")).toBeInTheDocument();
   });
 
+  it("P8, P9, P10, P11: Snapshot header is responsive and full Snapshot ID is rendered and wrappable", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{}}
+      />,
+    );
+
+    const snapshotHeader = screen.getByText(
+      "Snapshot Meta (Authoritative)",
+    ).parentElement;
+    expect(snapshotHeader?.className).toContain("flex-col");
+    expect(snapshotHeader?.className).toContain("sm:flex-row");
+
+    const idElement = screen.getByText(
+      "snap-12345678-abcd-ef01-2345-6789abcdef01",
+    );
+    expect(idElement).toBeInTheDocument();
+    expect(idElement.className).toContain("font-mono");
+    expect(idElement.className).toContain("break-all");
+    expect(idElement.textContent).toBe(
+      "snap-12345678-abcd-ef01-2345-6789abcdef01",
+    );
+  });
+
+  it("P12, P13, P14, P15, P16: Renders missing-data legend and current vs frozen explanation accurately", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{}}
+      />,
+    );
+
+    expect(screen.getByText(/Tanda/i)).toHaveTextContent(
+      /Tanda — menunjukkan data belum tersedia dari sumber terkait/i,
+    );
+    expect(screen.getByText("Website Saat Ini")).toBeInTheDocument();
+    expect(screen.getByText("WEB Saat Snapshot")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Website Saat Ini mengikuti data website terbaru, sedangkan WEB Saat Snapshot adalah nilai yang dibekukan saat snapshot Meta dibuat/i,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("P17, P18, P19, P20: Campaign table has accessible caption, 7 scope=col headers, and non-interactive rows", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{}}
+      />,
+    );
+
+    const caption = screen.getByText(
+      /Breakdown Meta Campaign dari snapshot authoritative/i,
+    );
+    expect(caption).toBeInTheDocument();
+    expect(caption.tagName.toLowerCase()).toBe("caption");
+    expect(caption.className).toContain("sr-only");
+
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers.length).toBe(7);
+    headers.forEach((h) => expect(h.getAttribute("scope")).toBe("col"));
+
+    expect(
+      screen.getByRole("columnheader", { name: "Meta Campaign" }),
+    ).toBeDefined();
+    expect(screen.getByRole("columnheader", { name: "IKLAN" })).toBeDefined();
+    expect(
+      screen.getByRole("columnheader", { name: "WEB Saat Snapshot" }),
+    ).toBeDefined();
+    expect(screen.getByRole("columnheader", { name: "SLSH" })).toBeDefined();
+    expect(screen.getByRole("columnheader", { name: "Spend" })).toBeDefined();
+    expect(
+      screen.getByRole("columnheader", { name: "Meta Conversion Value" }),
+    ).toBeDefined();
+    expect(screen.getByRole("columnheader", { name: "ROAS" })).toBeDefined();
+
+    const row = screen.getByText("Campaign Active").closest("tr");
+    expect(row?.className).toContain("hover:bg-slate-50");
+    expect(row?.className).not.toContain("cursor-pointer");
+  });
+
   it("D7: Website-only semantics: actual website metrics rendered, Meta-derived metrics are —, no synthetic zero", () => {
     const websiteOnlyRow: DailyReportRow = {
       ...defaultSummaryRow,
@@ -229,10 +321,11 @@ describe("DailyDetailClient", () => {
       />,
     );
 
-    // True zero displays as Rp0, 0, and never —
+    // True zero displays as Rp0, 0, and never — in data (1 from legend)
     expect(screen.getAllByText("Rp0").length).toBeGreaterThanOrEqual(3);
     expect(screen.getAllByText("0").length).toBeGreaterThanOrEqual(5);
-    expect(screen.queryByText("—")).toBeNull();
+    const dashes = screen.getAllByText("—");
+    expect(dashes.length).toBe(1);
   });
 
   it("D17, D18, D19, D20, D21, D22, D23: Campaign table renders frozen items, inactive campaigns, and consumes server values", () => {

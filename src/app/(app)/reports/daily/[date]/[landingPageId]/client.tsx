@@ -127,6 +127,14 @@ export function DailyDetailClient({
         </div>
       </div>
 
+      {/* Legend & Explanations */}
+      <div className="text-xs text-slate-500 space-y-1">
+        <p>
+          * Tanda <span className="font-semibold">—</span> menunjukkan data
+          belum tersedia dari sumber terkait.
+        </p>
+      </div>
+
       {/* Rekonsiliasi Harian */}
       <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
         <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 font-semibold text-slate-800">
@@ -243,128 +251,142 @@ export function DailyDetailClient({
       </div>
 
       {/* Snapshot Context & Breakdown */}
-      <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 flex items-center justify-between">
-          <div className="font-semibold text-slate-800">
-            Snapshot Meta (Authoritative)
+      <div className="space-y-2">
+        <p className="text-xs text-slate-500">
+          * Website Saat Ini mengikuti data website terbaru, sedangkan WEB Saat
+          Snapshot adalah nilai yang dibekukan saat snapshot Meta dibuat.
+        </p>
+        <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
+          <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="font-semibold text-slate-800">
+              Snapshot Meta (Authoritative)
+            </div>
+            {snapshotDetail && (
+              <div className="text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+                <span>
+                  Captured At:{" "}
+                  <span className="font-medium text-slate-700">
+                    {formatBusinessDateTime(
+                      new Date(snapshotDetail.capturedAt),
+                    )}
+                  </span>
+                </span>
+                <span>
+                  ID:{" "}
+                  <span className="font-mono text-xs font-medium text-slate-700 break-all">
+                    {snapshotDetail.snapshotId}
+                  </span>
+                </span>
+              </div>
+            )}
           </div>
-          {snapshotDetail && (
-            <div className="text-xs text-slate-500 space-x-3 flex flex-row items-center">
-              <span>
-                Captured At:{" "}
-                <span className="font-medium text-slate-700">
-                  {formatBusinessDateTime(new Date(snapshotDetail.capturedAt))}
-                </span>
-              </span>
-              <span>
-                ID:{" "}
-                <span className="font-medium text-slate-700">
-                  {snapshotDetail.snapshotId}
-                </span>
-              </span>
+
+          {snapshotDetail ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-200 text-sm">
+                <caption className="sr-only">
+                  Breakdown Meta Campaign dari snapshot authoritative
+                </caption>
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-left font-semibold text-slate-900"
+                    >
+                      Meta Campaign
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-semibold text-slate-900"
+                    >
+                      IKLAN
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-semibold text-slate-900"
+                    >
+                      WEB Saat Snapshot
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-semibold text-slate-900"
+                    >
+                      SLSH
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-semibold text-slate-900"
+                    >
+                      Spend
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-semibold text-slate-900"
+                    >
+                      Meta Conversion Value
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-semibold text-slate-900"
+                    >
+                      ROAS
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 bg-white">
+                  {snapshotDetail.items.map((item) => (
+                    <tr
+                      key={item.snapshotItemId}
+                      className="hover:bg-slate-50 transition-colors"
+                    >
+                      <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
+                        {item.metaCampaignName || (
+                          <span className="italic text-slate-400">
+                            Campaign Tidak Ditemukan
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {renderCount(item.metaLeads)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap text-slate-600">
+                        {renderCount(item.websiteLeads)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {renderGap(item.slsh)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {renderMoney(item.spend)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {renderMoney(item.metaConversionValue)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap font-medium">
+                        {renderRatio(item.roas)}
+                      </td>
+                    </tr>
+                  ))}
+                  {snapshotDetail.items.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="px-4 py-8 text-center text-slate-500"
+                      >
+                        Tidak ada campaign Meta di dalam snapshot ini.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-8 text-center border-t border-slate-100">
+              <p className="text-slate-500 text-sm">
+                Tidak ada Meta Snapshot VALID untuk tanggal ini.
+              </p>
             </div>
           )}
         </div>
-
-        {snapshotDetail ? (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-left font-semibold text-slate-900"
-                  >
-                    Meta Campaign
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-right font-semibold text-slate-900"
-                  >
-                    IKLAN
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-right font-semibold text-slate-900"
-                  >
-                    WEB Saat Snapshot
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-right font-semibold text-slate-900"
-                  >
-                    SLSH
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-right font-semibold text-slate-900"
-                  >
-                    Spend
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-right font-semibold text-slate-900"
-                  >
-                    Meta Conversion Value
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-right font-semibold text-slate-900"
-                  >
-                    ROAS
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 bg-white">
-                {snapshotDetail.items.map((item) => (
-                  <tr key={item.snapshotItemId}>
-                    <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">
-                      {item.metaCampaignName || (
-                        <span className="italic text-slate-400">
-                          Campaign Tidak Ditemukan
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {renderCount(item.metaLeads)}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap text-slate-600">
-                      {renderCount(item.websiteLeads)}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {renderGap(item.slsh)}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {renderMoney(item.spend)}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {renderMoney(item.metaConversionValue)}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap font-medium">
-                      {renderRatio(item.roas)}
-                    </td>
-                  </tr>
-                ))}
-                {snapshotDetail.items.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="px-4 py-8 text-center text-slate-500"
-                    >
-                      Tidak ada campaign Meta di dalam snapshot ini.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="p-8 text-center border-t border-slate-100">
-            <p className="text-slate-500 text-sm">
-              Tidak ada Meta Snapshot VALID untuk tanggal ini.
-            </p>
-          </div>
-        )}
       </div>
     </div>
   );

@@ -95,6 +95,40 @@ describe("HimpunanReportClient", () => {
     expect(headerCols.length).toBe(23);
   });
 
+  it("P1, P2, P3, P4, P5, P6: Mobile columns are non-sticky, larger breakpoints remain sticky, preserves overflow and 19 cols", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    const { container } = render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    const scrollContainer = container.querySelector(".overflow-x-auto");
+    expect(scrollContainer).toBeDefined();
+
+    const dateHeader = screen.getByRole("columnheader", { name: "Tanggal" });
+    expect(dateHeader.className).toContain("sm:sticky");
+    expect(dateHeader.className).toContain("sm:left-0");
+    expect(dateHeader.className).not.toMatch(/(^|\s)sticky($|\s)/);
+
+    const lpHeader = screen.getByRole("columnheader", { name: "Landing Page" });
+    expect(lpHeader.className).toContain("sm:sticky");
+    expect(lpHeader.className).toContain("sm:left-[95px]");
+    expect(lpHeader.className).not.toMatch(/(^|\s)sticky($|\s)/);
+
+    const headerCols = screen.getAllByRole("columnheader");
+    expect(headerCols.length).toBe(23);
+  });
+
   it("U8, U9: BigInt-safe Rupiah formatting for positive, negative, and values > MAX_SAFE_INTEGER", () => {
     const hugeSpend = "9007199254740995"; // > MAX_SAFE_INTEGER (9007199254740991)
     const negativeRow: DailyReportRow = {
