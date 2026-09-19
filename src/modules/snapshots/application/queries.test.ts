@@ -2,7 +2,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { SnapshotQueriesService } from "./queries";
 import { requirePermission } from "@/modules/auth/session";
-import { db } from "@/db/client";
 
 vi.mock("@/modules/auth/session", () => ({
   requirePermission: vi.fn(),
