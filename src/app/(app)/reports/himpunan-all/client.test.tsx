@@ -1,0 +1,498 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { HimpunanReportClient } from "./client";
+import { useRouter, useSearchParams } from "next/navigation";
+import type {
+  DailyReportRow,
+  PaginatedReport,
+} from "@/modules/reports/application/daily-report-queries";
+
+vi.mock("next/navigation", () => ({
+  useRouter: vi.fn(),
+  useSearchParams: vi.fn(),
+  usePathname: vi.fn(() => "/reports/himpunan-all"),
+}));
+
+const sampleRow: DailyReportRow = {
+  landingPageId: "lp-1",
+  landingPageName: "LP Alpha",
+  businessDate: "2026-09-01",
+
+  successRevenue: "3000000",
+  waitingRevenue: "2000000",
+  websiteRevenue: "5000000",
+  successLeads: 3,
+  waitingLeads: 2,
+  websiteAcquisition: 5,
+  successRevenueRate: "0.6",
+  successAcquisitionRate: "0.6",
+
+  metaLeads: 4,
+  spend: "2000000",
+  metaConversionValue: "6000000",
+
+  conversionValueGap: "1000000",
+  acquisitionGap: -1,
+  spendRate: "0.4",
+  metaRoas: "3",
+  websiteRoas: "2.5",
+  successRoas: "1.5",
+};
+
+const mockLandingPages = [
+  { id: "lp-1", name: "LP Alpha", status: "ACTIVE" },
+  { id: "lp-2", name: "LP Beta", status: "INACTIVE" },
+];
+
+describe("HimpunanReportClient", () => {
+  let mockRouter: { replace: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRouter = { replace: vi.fn() };
+    vi.mocked(useRouter).mockReturnValue(mockRouter as never);
+    vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as never);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("U6, U7, U28, U29: Renders 19 table columns with grouped headers, DD-MM-YYYY date, and LP name in horizontal container", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    const { container } = render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    // Check horizontal scroll container (U28)
+    const scrollContainer = container.querySelector(".overflow-x-auto");
+    expect(scrollContainer).toBeDefined();
+
+    // Check grouped headers (Tier 1)
+    expect(screen.getByText("Identitas")).toBeDefined();
+    expect(screen.getByText("Pendapatan & Nilai Konversi")).toBeDefined();
+    expect(screen.getByText("Akuisisi & Leads")).toBeDefined();
+    expect(screen.getByText("Biaya & Efisiensi")).toBeDefined();
+
+    // Check identifier values
+    expect(screen.getByText("01-09-2026")).toBeDefined(); // DD-MM-YYYY
+    expect(screen.getAllByText("LP Alpha").length).toBeGreaterThanOrEqual(1);
+
+    // Check column headers count (U29)
+    const headerCols = screen.getAllByRole("columnheader");
+    // Tier 1 has 4 group headers, Tier 2 has 19 column headers = 23 headers total
+    expect(headerCols.length).toBe(23);
+  });
+
+  it("U8, U9: BigInt-safe Rupiah formatting for positive, negative, and values > MAX_SAFE_INTEGER", () => {
+    const hugeSpend = "9007199254740995"; // > MAX_SAFE_INTEGER (9007199254740991)
+    const negativeRow: DailyReportRow = {
+      ...sampleRow,
+      spend: hugeSpend,
+      conversionValueGap: "-3000000",
+    };
+
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [negativeRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    expect(screen.getByText("Rp3.000.000")).toBeDefined(); // success revenue
+    expect(screen.getByText("Rp5.000.000")).toBeDefined(); // website revenue
+    expect(screen.getByText("-Rp3.000.000")).toBeDefined(); // negative conversion value gap
+    expect(screen.getByText("Rp9.007.199.254.740.995")).toBeDefined(); // > MAX_SAFE_INTEGER remains exact
+  });
+
+  it("U10, U11: Null rendered as — and Zero rendered as 0 / Rp0 (distinct from —)", () => {
+    const nullRow: DailyReportRow = {
+      landingPageId: "lp-1",
+      landingPageName: "LP Alpha",
+      businessDate: "2026-09-01",
+      successRevenue: "0",
+      waitingRevenue: null,
+      websiteRevenue: "0",
+      successLeads: 0,
+      waitingLeads: null,
+      websiteAcquisition: 0,
+      successRevenueRate: null,
+      successAcquisitionRate: null,
+      metaLeads: null,
+      spend: null,
+      metaConversionValue: null,
+      conversionValueGap: null,
+      acquisitionGap: null,
+      spendRate: null,
+      metaRoas: null,
+      websiteRoas: null,
+      successRoas: null,
+    };
+
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [nullRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    // Zeros rendered distinctly
+    expect(screen.getAllByText("Rp0").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("0").length).toBeGreaterThanOrEqual(1);
+
+    // Nulls rendered as em-dash —
+    const dashes = screen.getAllByText("—");
+    expect(dashes.length).toBeGreaterThan(5);
+  });
+
+  it("U12, U13, U14: Rates & ROAS rendered as comma-decimal ratios, negative gaps rendered", () => {
+    const ratioRow: DailyReportRow = {
+      ...sampleRow,
+      successRevenueRate: "0.375",
+      successAcquisitionRate: "0.6666",
+      metaRoas: "2.5",
+      acquisitionGap: -3,
+    };
+
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [ratioRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    expect(screen.getByText("0,375")).toBeDefined();
+    expect(screen.getByText("0,6666")).toBeDefined();
+    expect(screen.getAllByText("2,5").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("-3")).toBeDefined();
+  });
+
+  it("U15, U18: Changing Landing Page filter updates URL and resets page", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 2,
+      pageSize: 20,
+      total: 25,
+      totalPages: 2,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{ page: 2 }}
+      />,
+    );
+
+    const lpSelect = screen.getByLabelText("Landing Page");
+    fireEvent.change(lpSelect, { target: { value: "lp-1" } });
+
+    expect(mockRouter.replace).toHaveBeenCalledWith(
+      "/reports/himpunan-all?lp=lp-1",
+    );
+  });
+
+  it("U16, U18: Changing dateFrom filter updates URL and resets page", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    const dateFromInput = screen.getByLabelText("Tanggal Dari");
+    fireEvent.change(dateFromInput, { target: { value: "2026-09-01" } });
+
+    expect(mockRouter.replace).toHaveBeenCalledWith(
+      "/reports/himpunan-all?dateFrom=2026-09-01",
+    );
+  });
+
+  it("U17, U18: Changing dateTo filter updates URL and resets page", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    const dateToInput = screen.getByLabelText("Tanggal Sampai");
+    fireEvent.change(dateToInput, { target: { value: "2026-09-05" } });
+
+    expect(mockRouter.replace).toHaveBeenCalledWith(
+      "/reports/himpunan-all?dateTo=2026-09-05",
+    );
+  });
+
+  it("U19: Pagination preserves existing filters in URL", () => {
+    vi.mocked(useSearchParams).mockReturnValue(
+      new URLSearchParams(
+        "lp=lp-1&dateFrom=2026-09-01&dateTo=2026-09-05&page=1",
+      ) as never,
+    );
+
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 45,
+      totalPages: 3,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{
+          lp: "lp-1",
+          dateFrom: "2026-09-01",
+          dateTo: "2026-09-05",
+          page: 1,
+        }}
+      />,
+    );
+
+    const nextLink = screen.getByRole("link", { name: /Next/i });
+    expect(nextLink.getAttribute("href")).toBe(
+      "/reports/himpunan-all?lp=lp-1&dateFrom=2026-09-01&dateTo=2026-09-05&page=2",
+    );
+  });
+
+  it("U20: Reset Filter button clears all filter parameters", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{ lp: "lp-1", dateFrom: "2026-09-01" }}
+      />,
+    );
+
+    const resetBtn = screen.getByRole("button", { name: /Reset Filter/i });
+    fireEvent.click(resetBtn);
+
+    expect(mockRouter.replace).toHaveBeenCalledWith("/reports/himpunan-all");
+  });
+
+  it("U21: Inactive Landing Pages are visible and labelled (Nonaktif) in dropdown", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    expect(screen.getByRole("option", { name: "LP Alpha" })).toBeDefined();
+    expect(
+      screen.getByRole("option", { name: "LP Beta (Nonaktif)" }),
+    ).toBeDefined();
+  });
+
+  it("U25: Global empty state rendered when database has no records and no active filters", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+      totalPages: 0,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    expect(
+      screen.getByText("Belum ada data laporan Himpunan All."),
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        "Data akan muncul otomatis setelah Import Website atau Snapshot Pixel tersedia.",
+      ),
+    ).toBeDefined();
+  });
+
+  it("U26: Filtered empty state rendered when filters are active with Reset Filter button", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+      totalPages: 0,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{ lp: "lp-1" }}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        "Tidak ada data yang sesuai dengan filter yang dipilih.",
+      ),
+    ).toBeDefined();
+    const resetBtns = screen.getAllByRole("button", { name: /Reset Filter/i });
+    expect(resetBtns.length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(resetBtns[0]);
+    expect(mockRouter.replace).toHaveBeenCalledWith("/reports/himpunan-all");
+  });
+
+  it("U30: No client formula recomputation — values are directly passed from backend read model", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    // Exact backend values rendered
+    expect(screen.getByText("Rp5.000.000")).toBeDefined();
+    expect(screen.getByText("Rp1.000.000")).toBeDefined();
+  });
+
+  it("U31, U32, U33: No mutation, export, or daily detail action buttons rendered", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    // No mutation buttons
+    expect(screen.queryByText("Simpan")).toBeNull();
+    expect(screen.queryByText("Tambah")).toBeNull();
+    expect(screen.queryByText("Replace")).toBeNull();
+    expect(screen.queryByText("Void")).toBeNull();
+    expect(screen.queryByText("Hapus")).toBeNull();
+
+    // No export buttons
+    expect(screen.queryByText("Export")).toBeNull();
+    expect(screen.queryByText("Download")).toBeNull();
+    expect(screen.queryByText("CSV")).toBeNull();
+    expect(screen.queryByText("Excel")).toBeNull();
+
+    // No detail actions
+    expect(screen.queryByText("Lihat Detail")).toBeNull();
+  });
+
+  it("U35: Null-source legend is present", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        /Tanda.*menunjukkan data belum tersedia dari sumber terkait/i,
+      ),
+    ).toBeDefined();
+  });
+});

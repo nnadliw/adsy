@@ -1,0 +1,454 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { formatRupiah } from "@/lib/money";
+import { formatBusinessDateDisplay } from "@/modules/snapshots/presentation/formatters";
+import type {
+  DailyReportRow,
+  PaginatedReport,
+} from "@/modules/reports/application/daily-report-queries";
+import { Pagination } from "@/components/ui/pagination";
+
+export interface HimpunanReportClientProps {
+  landingPages: Array<{ id: string; name: string; status: string }>;
+  reportData: PaginatedReport<DailyReportRow>;
+  error?: string | null;
+  filters: {
+    lp?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+  };
+}
+
+function renderMoney(val: string | null): string {
+  if (val === null) return "—";
+  try {
+    const bn = BigInt(val);
+    if (bn < 0n) {
+      return `-${formatRupiah(-bn)}`;
+    }
+    return formatRupiah(bn);
+  } catch {
+    return "—";
+  }
+}
+
+function renderCount(val: number | null): string {
+  if (val === null) return "—";
+  return val.toLocaleString("id-ID");
+}
+
+function renderRatio(val: string | null): string {
+  if (val === null) return "—";
+  return val.replace(".", ",");
+}
+
+function renderAcquisitionGap(val: number | null): string {
+  if (val === null) return "—";
+  return val.toString();
+}
+
+export function HimpunanReportClient({
+  landingPages,
+  reportData,
+  error,
+  filters,
+}: HimpunanReportClientProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const hasActiveFilters = Boolean(
+    filters.lp || filters.dateFrom || filters.dateTo,
+  );
+
+  const updateFilter = (key: "lp" | "dateFrom" | "dateTo", value: string) => {
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
+    if (value) {
+      params.set(key, value);
+    } else {
+      params.delete(key);
+    }
+    params.delete("page");
+    router.replace(`/reports/himpunan-all?${params.toString()}`);
+  };
+
+  const handleResetFilters = () => {
+    router.replace("/reports/himpunan-all");
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Himpunan All
+          </h1>
+          <p className="text-sm text-slate-500">
+            Laporan rekonsiliasi harian data website dan iklan Meta.
+          </p>
+        </div>
+        {hasActiveFilters && (
+          <div>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="text-sm font-medium text-blue-600 hover:text-blue-500 hover:underline"
+            >
+              Reset Filter
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Filter Bar */}
+      <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3">
+        <div>
+          <label
+            htmlFor="lp-select"
+            className="block text-xs font-semibold text-slate-700"
+          >
+            Landing Page
+          </label>
+          <select
+            id="lp-select"
+            value={filters.lp || ""}
+            onChange={(e) => updateFilter("lp", e.target.value)}
+            className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          >
+            <option value="">Semua Landing Page</option>
+            {landingPages.map((lp) => (
+              <option key={lp.id} value={lp.id}>
+                {lp.name}
+                {lp.status === "INACTIVE" ? " (Nonaktif)" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="date-from-input"
+            className="block text-xs font-semibold text-slate-700"
+          >
+            Tanggal Dari
+          </label>
+          <input
+            id="date-from-input"
+            type="date"
+            value={filters.dateFrom || ""}
+            onChange={(e) => updateFilter("dateFrom", e.target.value)}
+            className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="date-to-input"
+            className="block text-xs font-semibold text-slate-700"
+          >
+            Tanggal Sampai
+          </label>
+          <input
+            id="date-to-input"
+            type="date"
+            value={filters.dateTo || ""}
+            onChange={(e) => updateFilter("dateTo", e.target.value)}
+            className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
+      </div>
+
+      {/* Error Alert */}
+      {error && (
+        <div
+          role="alert"
+          className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800"
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Legend */}
+      <p className="text-xs text-slate-500">
+        * Tanda <span className="font-semibold">—</span> menunjukkan data belum
+        tersedia dari sumber terkait (belum ada data import website atau belum
+        ada snapshot pixel).
+      </p>
+
+      {/* Main Table / Empty State */}
+      {reportData.rows.length === 0 && !error ? (
+        hasActiveFilters ? (
+          <div className="rounded-lg border border-slate-200 bg-white p-12 text-center shadow-sm">
+            <h3 className="text-base font-semibold text-slate-900">
+              Tidak ada data yang sesuai dengan filter yang dipilih.
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Silakan sesuaikan tanggal atau pilihan Landing Page Anda.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="mt-4 inline-flex items-center rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500"
+            >
+              Reset Filter
+            </button>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-slate-200 bg-white p-12 text-center shadow-sm">
+            <h3 className="text-base font-semibold text-slate-900">
+              Belum ada data laporan Himpunan All.
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Data akan muncul otomatis setelah Import Website atau Snapshot
+              Pixel tersedia.
+            </p>
+          </div>
+        )
+      ) : reportData.rows.length > 0 ? (
+        <div className="space-y-4">
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+            <table className="min-w-full divide-y divide-slate-200 text-xs text-slate-700">
+              <thead>
+                {/* Grouped Header Tier 1 */}
+                <tr className="border-b border-slate-200 text-slate-900">
+                  <th
+                    colSpan={2}
+                    scope="colgroup"
+                    className="sticky left-0 z-20 border-r border-slate-200 bg-slate-100 px-3 py-2.5 text-left font-semibold"
+                  >
+                    Identitas
+                  </th>
+                  <th
+                    colSpan={6}
+                    scope="colgroup"
+                    className="border-r border-slate-200 bg-blue-50/70 px-3 py-2.5 text-center font-semibold text-blue-950"
+                  >
+                    Pendapatan & Nilai Konversi
+                  </th>
+                  <th
+                    colSpan={6}
+                    scope="colgroup"
+                    className="border-r border-slate-200 bg-emerald-50/70 px-3 py-2.5 text-center font-semibold text-emerald-950"
+                  >
+                    Akuisisi & Leads
+                  </th>
+                  <th
+                    colSpan={5}
+                    scope="colgroup"
+                    className="bg-purple-50/70 px-3 py-2.5 text-center font-semibold text-purple-950"
+                  >
+                    Biaya & Efisiensi
+                  </th>
+                </tr>
+
+                {/* Specific Columns Tier 2 */}
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700">
+                  {/* Identitas (2 columns) */}
+                  <th
+                    scope="col"
+                    className="sticky left-0 z-10 w-[95px] min-w-[95px] border-r border-slate-200 bg-slate-50 px-3 py-2 text-left"
+                  >
+                    Tanggal
+                  </th>
+                  <th
+                    scope="col"
+                    className="sticky left-[95px] z-10 w-[150px] min-w-[150px] border-r border-slate-200 bg-slate-50 px-3 py-2 text-left shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]"
+                  >
+                    Landing Page
+                  </th>
+
+                  {/* Pendapatan & Nilai Konversi (6 columns) */}
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Success Revenue
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Waiting Revenue
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Website Revenue
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Meta Conversion Value
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Conversion Value Gap
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap border-r border-slate-200 px-3 py-2 text-right"
+                  >
+                    Success Revenue Rate
+                  </th>
+
+                  {/* Akuisisi & Leads (6 columns) */}
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Success Leads
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Waiting Leads
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Website Acquisition
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Meta Leads
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Acquisition Gap
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap border-r border-slate-200 px-3 py-2 text-right"
+                  >
+                    Success Acquisition Rate
+                  </th>
+
+                  {/* Biaya & Efisiensi (5 columns) */}
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Spend
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Spend Rate
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Meta ROAS
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Website ROAS
+                  </th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 text-right"
+                  >
+                    Success ROAS
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {reportData.rows.map((row) => (
+                  <tr
+                    key={`${row.landingPageId}_${row.businessDate}`}
+                    className="hover:bg-slate-50/80 transition-colors"
+                  >
+                    {/* Sticky Identifiers */}
+                    <td className="sticky left-0 z-10 w-[95px] min-w-[95px] whitespace-nowrap border-r border-slate-200 bg-white px-3 py-2 font-medium text-slate-900 group-hover:bg-slate-50">
+                      {formatBusinessDateDisplay(row.businessDate)}
+                    </td>
+                    <td className="sticky left-[95px] z-10 w-[150px] min-w-[150px] whitespace-nowrap border-r border-slate-200 bg-white px-3 py-2 font-medium text-slate-800 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] group-hover:bg-slate-50">
+                      {row.landingPageName}
+                    </td>
+
+                    {/* Pendapatan & Nilai Konversi */}
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderMoney(row.successRevenue)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderMoney(row.waitingRevenue)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium">
+                      {renderMoney(row.websiteRevenue)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderMoney(row.metaConversionValue)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderMoney(row.conversionValueGap)}
+                    </td>
+                    <td className="whitespace-nowrap border-r border-slate-200 px-3 py-2 text-right">
+                      {renderRatio(row.successRevenueRate)}
+                    </td>
+
+                    {/* Akuisisi & Leads */}
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderCount(row.successLeads)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderCount(row.waitingLeads)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium">
+                      {renderCount(row.websiteAcquisition)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderCount(row.metaLeads)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderAcquisitionGap(row.acquisitionGap)}
+                    </td>
+                    <td className="whitespace-nowrap border-r border-slate-200 px-3 py-2 text-right">
+                      {renderRatio(row.successAcquisitionRate)}
+                    </td>
+
+                    {/* Biaya & Efisiensi */}
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderMoney(row.spend)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderRatio(row.spendRate)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderRatio(row.metaRoas)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderRatio(row.websiteRoas)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {renderRatio(row.successRoas)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Component */}
+          <Pagination totalPages={reportData.totalPages} />
+        </div>
+      ) : null}
+    </div>
+  );
+}

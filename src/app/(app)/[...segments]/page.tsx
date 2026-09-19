@@ -34,12 +34,7 @@ const pages: Record<string, PageDefinition> = {
       "Unknown exact UTM signatures akan direview di sini tanpa fuzzy attribution.",
     phase: "Phase 4 — Unattributed Workflow",
   },
-  "reports/himpunan-all": {
-    title: "Himpunan All",
-    description:
-      "Laporan harian agregat akan membedakan COMPLETE dan INCOMPLETE.",
-    phase: "Phase 6 — Reporting",
-  },
+
   "master/ad-accounts": {
     title: "Ad Accounts",
     description:
