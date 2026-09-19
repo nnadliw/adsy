@@ -178,16 +178,30 @@ export function SnapshotDetailView({
         <table className="w-full min-w-[800px] text-sm text-left">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
-              <th className="p-3 font-medium">Meta Campaign</th>
-              <th className="p-3 font-medium">Ad Account</th>
-              <th className="p-3 font-medium text-right">IKLAN</th>
-              <th className="p-3 font-medium text-right">WEB</th>
-              <th className="p-3 font-medium text-right">SLSH</th>
-              <th className="p-3 font-medium text-right">Spend</th>
-              <th className="p-3 font-medium text-right">
+              <th scope="col" className="p-3 font-medium">
+                Meta Campaign
+              </th>
+              <th scope="col" className="p-3 font-medium">
+                Ad Account
+              </th>
+              <th scope="col" className="p-3 font-medium text-right">
+                IKLAN
+              </th>
+              <th scope="col" className="p-3 font-medium text-right">
+                WEB
+              </th>
+              <th scope="col" className="p-3 font-medium text-right">
+                SLSH
+              </th>
+              <th scope="col" className="p-3 font-medium text-right">
+                Spend
+              </th>
+              <th scope="col" className="p-3 font-medium text-right">
                 Meta Conversion Value
               </th>
-              <th className="p-3 font-medium text-right">ROAS</th>
+              <th scope="col" className="p-3 font-medium text-right">
+                ROAS
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y">

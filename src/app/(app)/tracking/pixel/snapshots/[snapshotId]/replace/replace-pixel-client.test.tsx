@@ -640,4 +640,130 @@ describe("ReplacePixelClient", () => {
       expect(screen.queryByText(/pixel_snapshots/)).not.toBeInTheDocument();
     });
   });
+
+  it("P19: Replace UNKNOWN shows disabled reason", () => {
+    const unknownPreview = {
+      ...mockPreview,
+      websiteDataStatus: "UNKNOWN" as const,
+      rows: [],
+    };
+    render(
+      <ReplacePixelClient
+        targetDetail={mockTargetDetail}
+        initialPreview={unknownPreview}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Data website untuk Landing Page dan tanggal ini belum tersedia.",
+      ),
+    ).toBeInTheDocument();
+    const btn = screen.getByRole("button", { name: /Replace Snapshot/i });
+    expect(btn).toBeDisabled();
+  });
+
+  it("P20: Replace incomplete-input shows disabled reason", () => {
+    render(
+      <ReplacePixelClient
+        targetDetail={mockTargetDetail}
+        initialPreview={mockPreview}
+      />,
+    );
+    // Reason is blank initially
+    expect(
+      screen.getByText("Masukkan alasan penggantian snapshot."),
+    ).toBeInTheDocument();
+
+    // Now fill reason, but leave campaign inputs blank
+    fireEvent.change(screen.getByLabelText(/Alasan Penggantian/i), {
+      target: { value: "A valid reason" },
+    });
+    expect(
+      screen.getByText(
+        "Lengkapi IKLAN, Spend, dan Meta Conversion Value untuk semua campaign.",
+      ),
+    ).toBeInTheDocument();
+    const btn = screen.getByRole("button", { name: /Replace Snapshot/i });
+    expect(btn).toBeDisabled();
+  });
+
+  it("P21, P22: Replace requiresReview shows disabled reason and acknowledgement clears review gate only", async () => {
+    vi.mocked(replacePixelSnapshotAction).mockRejectedValueOnce(
+      new Error("SNAPSHOT_CAMPAIGN_MEMBERSHIP_CHANGED"),
+    );
+
+    render(
+      <ReplacePixelClient
+        targetDetail={mockTargetDetail}
+        initialPreview={mockPreview}
+      />,
+    );
+
+    const inputs = getFormInputs();
+    fireEvent.change(inputs[0], { target: { value: "10" } });
+    fireEvent.change(inputs[1], { target: { value: "1000" } });
+    fireEvent.change(inputs[2], { target: { value: "2000" } });
+    fireEvent.change(screen.getByLabelText(/Alasan Penggantian/i), {
+      target: { value: "Stale review test" },
+    });
+
+    const btn = screen.getByRole("button", { name: /Replace Snapshot/i });
+    fireEvent.click(btn);
+
+    await waitFor(() => {
+      // P21: Disabled reason when requiresReview is true
+      expect(
+        screen.getByText("Periksa data terbaru sebelum melanjutkan."),
+      ).toBeInTheDocument();
+      expect(btn).toBeDisabled();
+    });
+
+    // P22: Click acknowledgement button
+    const ackBtn = screen.getByRole("button", {
+      name: /Saya sudah memeriksa data terbaru/i,
+    });
+    fireEvent.click(ackBtn);
+
+    // Clears review gate, disabled reason disappears, submit becomes enabled
+    expect(
+      screen.queryByText("Periksa data terbaru sebelum melanjutkan."),
+    ).not.toBeInTheDocument();
+    expect(btn).not.toBeDisabled();
+  });
+
+  it("A10: all 5.5.3 stale reconciliation tests remain green and preserve inputs under review gate", async () => {
+    vi.mocked(replacePixelSnapshotAction).mockRejectedValueOnce(
+      new Error("SNAPSHOT_CAMPAIGN_MEMBERSHIP_CHANGED"),
+    );
+
+    render(
+      <ReplacePixelClient
+        targetDetail={mockTargetDetail}
+        initialPreview={mockPreview}
+      />,
+    );
+
+    const inputs = getFormInputs();
+    fireEvent.change(inputs[0], { target: { value: "10" } });
+    fireEvent.change(inputs[1], { target: { value: "1000" } });
+    fireEvent.change(inputs[2], { target: { value: "2000" } });
+    fireEvent.change(screen.getByLabelText(/Alasan Penggantian/i), {
+      target: { value: "Reconciliation check" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Replace Snapshot/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Periksa data terbaru sebelum melanjutkan."),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Replace Snapshot/i }),
+      ).toBeDisabled();
+    });
+
+    expect(inputs[0]).toHaveValue("10");
+    expect(inputs[1]).toHaveValue("1000");
+    expect(inputs[2]).toHaveValue("2000");
+  });
 });

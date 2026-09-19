@@ -301,4 +301,118 @@ describe("SnapshotHistory", () => {
     expect(currentParams.get("status")).toBe("VALID");
     expect(currentParams.get("page")).toBe("2");
   });
+
+  it("P8, P10, P11: history reset visible when filter active, removes history filters + page, and preserves operational lp + date", async () => {
+    const user = userEvent.setup();
+    const historyData: Paginated<SnapshotHistoryRow> = {
+      rows: [mockRowValid],
+      page: 2,
+      pageSize: 20,
+      total: 25,
+      totalPages: 2,
+    };
+
+    render(
+      <SnapshotHistory
+        landingPages={mockLandingPages}
+        historyData={historyData}
+        filters={{
+          historyLp: "lp-active",
+          dateFrom: "2026-10-01",
+          page: 2,
+        }}
+      />,
+    );
+
+    // P8: Reset Filter button visible
+    const resetBtn = screen.getByRole("button", { name: /Reset Filter/i });
+    expect(resetBtn).toBeInTheDocument();
+
+    // Click reset
+    await user.click(resetBtn);
+
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    const calledUrl = mockRouter.replace.mock.calls[0][0];
+
+    // P11: Preserves operational lp + date
+    expect(calledUrl).toContain("lp=lp-op");
+    expect(calledUrl).toContain("date=2026-10-10");
+
+    // P10: Removes history filters and page
+    expect(calledUrl).not.toContain("historyLp=");
+    expect(calledUrl).not.toContain("dateFrom=");
+    expect(calledUrl).not.toContain("dateTo=");
+    expect(calledUrl).not.toContain("status=");
+    expect(calledUrl).not.toContain("page=");
+  });
+
+  it("P9: history reset absent when no history filters", () => {
+    const historyData: Paginated<SnapshotHistoryRow> = {
+      rows: [mockRowValid],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <SnapshotHistory
+        landingPages={mockLandingPages}
+        historyData={historyData}
+        filters={{}}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /Reset Filter/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("A5: history reset preserves operational lp and date exactly without alteration", async () => {
+    const user = userEvent.setup();
+    const historyData: Paginated<SnapshotHistoryRow> = {
+      rows: [mockRowValid],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <SnapshotHistory
+        landingPages={mockLandingPages}
+        historyData={historyData}
+        filters={{ status: "VOID" }}
+      />,
+    );
+
+    const resetBtn = screen.getByRole("button", { name: /Reset Filter/i });
+    await user.click(resetBtn);
+
+    expect(mockRouter.replace).toHaveBeenCalledWith(
+      "/tracking/pixel?lp=lp-op&date=2026-10-10",
+    );
+  });
+
+  it("A6: page-only does not make Reset Filter appear", () => {
+    const historyData: Paginated<SnapshotHistoryRow> = {
+      rows: [mockRowValid],
+      page: 3,
+      pageSize: 20,
+      total: 60,
+      totalPages: 3,
+    };
+
+    render(
+      <SnapshotHistory
+        landingPages={mockLandingPages}
+        historyData={historyData}
+        filters={{ page: 3 }}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /Reset Filter/i }),
+    ).not.toBeInTheDocument();
+  });
 });

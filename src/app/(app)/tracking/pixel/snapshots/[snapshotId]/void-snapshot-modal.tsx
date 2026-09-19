@@ -57,18 +57,30 @@ export function VoidSnapshotModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="void-modal-title"
+      aria-describedby="void-modal-description"
+      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+    >
       <div className="bg-white rounded-lg shadow-lg w-full max-w-md p-6">
-        <h2 className="text-lg font-semibold text-red-600 mb-4">
+        <h2
+          id="void-modal-title"
+          className="text-lg font-semibold text-red-600 mb-4"
+        >
           VOID Snapshot
         </h2>
-        <p className="text-sm text-gray-600 mb-4">
+        <p id="void-modal-description" className="text-sm text-gray-600 mb-4">
           Apakah Anda yakin ingin membatalkan (VOID) snapshot ini? Tindakan ini
           tidak dapat diurungkan.
         </p>
 
         {error && (
-          <div className="mb-4 p-3 bg-red-50 text-red-800 text-sm rounded border border-red-200">
+          <div
+            role="alert"
+            className="mb-4 p-3 bg-red-50 text-red-800 text-sm rounded border border-red-200"
+          >
             {error}
           </div>
         )}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PixelClient } from "./client";
 import { createPixelSnapshotAction } from "../../snapshots/(actions)/create";
@@ -621,5 +621,404 @@ describe("PixelClient", () => {
 
     const tabularNumCells = container.querySelectorAll(".tabular-nums");
     expect(tabularNumCells.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("P1: unselected workspace shows guidance", () => {
+    render(
+      <PixelClient
+        activeLPs={[]}
+        selectedLp=""
+        selectedDate=""
+        initialPreview={null}
+        initialPreviewError={null}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Pilih Landing Page dan Tanggal Bisnis untuk memuat data website dan mengisi data Meta.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("P3: create UNKNOWN shows disabled reason", () => {
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewUNKNOWN}
+        initialPreviewError={null}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Data website untuk Landing Page dan tanggal ini belum tersedia.",
+      ),
+    ).toBeInTheDocument();
+    const saveBtn = screen.getByRole("button", { name: /Simpan Snapshot/i });
+    expect(saveBtn).toBeDisabled();
+  });
+
+  it("P4: create incomplete inputs shows disabled reason", () => {
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Lengkapi IKLAN, Spend, dan Meta Conversion Value untuk semua campaign.",
+      ),
+    ).toBeInTheDocument();
+    const saveBtn = screen.getByRole("button", { name: /Simpan Snapshot/i });
+    expect(saveBtn).toBeDisabled();
+  });
+
+  it("P5: valid create does not show misleading disabled reason", async () => {
+    const user = userEvent.setup();
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    const inputs = screen.getAllByRole("textbox");
+    await user.type(inputs[0], "10");
+    await user.type(inputs[1], "50000");
+    await user.type(inputs[2], "100000");
+
+    expect(
+      screen.queryByText(
+        "Lengkapi IKLAN, Spend, dan Meta Conversion Value untuk semua campaign.",
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Periksa kembali input Meta yang tidak valid."),
+    ).not.toBeInTheDocument();
+    const saveBtn = screen.getByRole("button", { name: /Simpan Snapshot/i });
+    expect(saveBtn).not.toBeDisabled();
+  });
+
+  it("P6, P7: successful create exposes authoritative detail link and clears inputs", async () => {
+    vi.mocked(createPixelSnapshotAction).mockResolvedValue({
+      snapshotId: "snap-authoritative-123",
+      landingPageId: "lp-1",
+      businessDate: "2026-10-10",
+      capturedAt: new Date(),
+      itemCount: 1,
+      membershipCount: 1,
+      status: "VALID",
+    });
+    const user = userEvent.setup();
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    const inputs = screen.getAllByRole("textbox");
+    await user.type(inputs[0], "5");
+    await user.type(inputs[1], "10000");
+    await user.type(inputs[2], "20000");
+
+    await user.click(screen.getByRole("button", { name: /Simpan Snapshot/i }));
+
+    await screen.findByText("Snapshot berhasil disimpan.");
+    const detailLink = screen.getByRole("link", { name: /Lihat Detail/i });
+    expect(detailLink).toBeInTheDocument();
+    expect(detailLink).toHaveAttribute(
+      "href",
+      "/tracking/pixel/snapshots/snap-authoritative-123",
+    );
+    expect(inputs[0]).toHaveValue("");
+    expect(inputs[1]).toHaveValue("");
+    expect(inputs[2]).toHaveValue("");
+  });
+
+  it("P12, P13, P14: campaign inputs have descriptive accessible names containing campaign identity", () => {
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    // row 1 has metaCampaignName: "Camp 1"
+    expect(
+      screen.getByRole("textbox", { name: "IKLAN untuk Camp 1" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Spend untuk Camp 1" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", {
+        name: "Meta Conversion Value untuk Camp 1",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("P15: placeholder does not convert blank input to zero", () => {
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    const iklanInput = screen.getByRole("textbox", {
+      name: "IKLAN untuk Camp 1",
+    });
+    expect(iklanInput).toHaveAttribute("placeholder", "0");
+    expect(iklanInput).toHaveValue(""); // Blank state remains blank
+  });
+
+  it("P23: server error feedback does not expose raw error", async () => {
+    vi.mocked(createPixelSnapshotAction).mockRejectedValueOnce(
+      new Error(
+        'FATAL: relation "pixel_snapshots" does not exist (SQL: SELECT * FROM pixel_snapshots)',
+      ),
+    );
+    const user = userEvent.setup();
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    const inputs = screen.getAllByRole("textbox");
+    await user.type(inputs[0], "10");
+    await user.type(inputs[1], "50000");
+    await user.type(inputs[2], "100000");
+
+    await user.click(screen.getByRole("button", { name: /Simpan Snapshot/i }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toBeInTheDocument();
+    expect(alert).toHaveTextContent(
+      "Operasi tidak dapat diselesaikan. Silakan coba lagi.",
+    );
+    expect(screen.queryByText(/pixel_snapshots/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/FATAL/)).not.toBeInTheDocument();
+  });
+
+  it("P24: success/error accessibility additions do not alter mutation payloads", async () => {
+    vi.mocked(createPixelSnapshotAction).mockResolvedValueOnce({
+      snapshotId: "snap-payload-verified-123",
+      landingPageId: "lp-1",
+      businessDate: "2026-10-10",
+      capturedAt: new Date(),
+      itemCount: 1,
+      membershipCount: 1,
+      status: "VALID",
+    });
+    const user = userEvent.setup();
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    const inputs = screen.getAllByRole("textbox");
+    await user.type(inputs[0], "12");
+    await user.type(inputs[1], "60000");
+    await user.type(inputs[2], "120000");
+
+    await user.click(screen.getByRole("button", { name: /Simpan Snapshot/i }));
+
+    await screen.findByText("Snapshot berhasil disimpan.");
+    expect(createPixelSnapshotAction).toHaveBeenCalledTimes(1);
+    expect(createPixelSnapshotAction).toHaveBeenCalledWith({
+      landingPageId: "lp-1",
+      businessDate: "2026-10-10",
+      campaignMembershipFingerprint: "fingerprint-1",
+      items: [
+        {
+          metaCampaignId: "c-1",
+          metaLeads: 12,
+          spend: "60000",
+          metaConversionValue: "120000",
+        },
+      ],
+    });
+  });
+
+  it("A1: preview error does not show misleading empty-workspace guidance", () => {
+    render(
+      <PixelClient
+        activeLPs={[]}
+        selectedLp="lp-invalid"
+        selectedDate="2026-10-10"
+        initialPreview={null}
+        initialPreviewError="Landing Page tidak aktif atau tidak ditemukan."
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Landing Page tidak aktif atau tidak ditemukan.",
+    );
+    expect(
+      screen.queryByText(
+        "Pilih Landing Page dan Tanggal Bisnis untuk memuat data website dan mengisi data Meta.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("A2: populated-invalid create input gets correct disabled feedback", async () => {
+    const user = userEvent.setup();
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    const inputs = screen.getAllByRole("textbox");
+    // Populate all fields so it's not incomplete, but make one invalid
+    await user.type(inputs[0], "abc"); // invalid IKLAN
+    await user.type(inputs[1], "50000");
+    await user.type(inputs[2], "100000");
+
+    expect(
+      screen.getByText("Periksa kembali input Meta yang tidak valid."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Lengkapi IKLAN, Spend, dan Meta Conversion Value untuk semua campaign.",
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Simpan Snapshot/i }),
+    ).toBeDisabled();
+  });
+
+  it("A3: created detail link uses exact action-returned ID", async () => {
+    vi.mocked(createPixelSnapshotAction).mockResolvedValueOnce({
+      snapshotId: "snap-exact-id-999",
+      landingPageId: "lp-1",
+      businessDate: "2026-10-10",
+      capturedAt: new Date(),
+      itemCount: 1,
+      membershipCount: 1,
+      status: "VALID",
+    });
+    const user = userEvent.setup();
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    const inputs = screen.getAllByRole("textbox");
+    await user.type(inputs[0], "10");
+    await user.type(inputs[1], "1000");
+    await user.type(inputs[2], "2000");
+
+    await user.click(screen.getByRole("button", { name: /Simpan Snapshot/i }));
+
+    const link = await screen.findByRole("link", { name: /Lihat Detail/i });
+    expect(link).toHaveAttribute(
+      "href",
+      "/tracking/pixel/snapshots/snap-exact-id-999",
+    );
+  });
+
+  it("A4: stale created detail link is cleared when context changes or new operation occurs", async () => {
+    vi.mocked(createPixelSnapshotAction).mockResolvedValueOnce({
+      snapshotId: "snap-first-id",
+      landingPageId: "lp-1",
+      businessDate: "2026-10-10",
+      capturedAt: new Date(),
+      itemCount: 1,
+      membershipCount: 1,
+      status: "VALID",
+    });
+    const user = userEvent.setup();
+    const { container } = render(
+      <PixelClient
+        activeLPs={[
+          { id: "lp-1", name: "LP 1" },
+          { id: "lp-2", name: "LP 2" },
+        ]}
+        selectedLp="lp-1"
+        selectedDate="2026-10-10"
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    const inputs = screen.getAllByRole("textbox");
+    await user.type(inputs[0], "10");
+    await user.type(inputs[1], "1000");
+    await user.type(inputs[2], "2000");
+
+    await user.click(screen.getByRole("button", { name: /Simpan Snapshot/i }));
+
+    expect(
+      await screen.findByRole("link", { name: /Lihat Detail/i }),
+    ).toBeInTheDocument();
+
+    // Change date context
+    const dateInput = container.querySelector(
+      'input[type="date"]',
+    ) as HTMLInputElement;
+    fireEvent.change(dateInput, { target: { value: "2026-10-11" } });
+
+    // Success and detail link must be cleared
+    expect(
+      screen.queryByRole("link", { name: /Lihat Detail/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Snapshot berhasil disimpan."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("A7: placeholder zero does not enter mutation payload", async () => {
+    vi.mocked(createPixelSnapshotAction).mockResolvedValueOnce({
+      snapshotId: "snap-payload-check",
+      landingPageId: "lp-1",
+      businessDate: "2026-10-10",
+      capturedAt: new Date(),
+      itemCount: 1,
+      membershipCount: 1,
+      status: "VALID",
+    });
+    const user = userEvent.setup();
+    render(
+      <PixelClient
+        activeLPs={[]}
+        initialPreview={mockPreviewAVAILABLE}
+        initialPreviewError={null}
+      />,
+    );
+    // When inputs are blank (showing placeholder 0), save is disabled
+    expect(
+      screen.getByRole("button", { name: /Simpan Snapshot/i }),
+    ).toBeDisabled();
+    expect(createPixelSnapshotAction).not.toHaveBeenCalled();
+
+    // Only actual typed non-zero values enter the payload
+    const inputs = screen.getAllByRole("textbox");
+    await user.type(inputs[0], "7");
+    await user.type(inputs[1], "35000");
+    await user.type(inputs[2], "70000");
+
+    await user.click(screen.getByRole("button", { name: /Simpan Snapshot/i }));
+    await screen.findByText("Snapshot berhasil disimpan.");
+
+    expect(createPixelSnapshotAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          {
+            metaCampaignId: "c-1",
+            metaLeads: 7,
+            spend: "35000",
+            metaConversionValue: "70000",
+          },
+        ],
+      }),
+    );
   });
 });

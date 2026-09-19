@@ -86,34 +86,62 @@ export function ReplacePixelClient({
     });
   };
 
-  // Validation
+  // Validation and disabled reason
   let canSave = false;
-  if (
-    initialPreview.websiteDataStatus === "AVAILABLE" &&
-    initialPreview.rows.length > 0 &&
-    !requiresReview &&
-    !isPending &&
-    reason.trim() !== ""
-  ) {
-    canSave = initialPreview.rows.every((row) => {
+  let saveDisabledReason: string | null = null;
+
+  if (initialPreview.websiteDataStatus === "UNKNOWN") {
+    saveDisabledReason =
+      "Data website untuk Landing Page dan tanggal ini belum tersedia.";
+  } else if (requiresReview) {
+    saveDisabledReason = "Periksa data terbaru sebelum melanjutkan.";
+  } else if (initialPreview.rows.length === 0) {
+    saveDisabledReason = "Tidak ada Meta Campaign aktif.";
+  } else if (reason.trim() === "") {
+    saveDisabledReason = "Masukkan alasan penggantian snapshot.";
+  } else {
+    let hasIncomplete = false;
+    let hasInvalid = false;
+
+    for (const row of initialPreview.rows) {
       const state = inputState[row.metaCampaignId];
-      if (!state) return false;
+      if (
+        !state ||
+        state.iklanStr.trim() === "" ||
+        state.spendStr.trim() === "" ||
+        state.metaConversionValueStr.trim() === ""
+      ) {
+        hasIncomplete = true;
+        break;
+      }
 
       const iklan = parseIklan(state.iklanStr);
-      if (iklan === null) return false;
+      if (iklan === null) {
+        hasInvalid = true;
+        break;
+      }
 
       try {
         const sp = parseWholeRupiah(state.spendStr);
         const cv = parseWholeRupiah(state.metaConversionValueStr);
         if (sp > 9223372036854775807n || cv > 9223372036854775807n) {
-          return false;
+          hasInvalid = true;
+          break;
         }
       } catch {
-        return false;
+        hasInvalid = true;
+        break;
       }
+    }
 
-      return true;
-    });
+    if (hasIncomplete) {
+      saveDisabledReason =
+        "Lengkapi IKLAN, Spend, dan Meta Conversion Value untuk semua campaign.";
+    } else if (hasInvalid) {
+      saveDisabledReason = "Periksa kembali input Meta yang tidak valid.";
+    } else {
+      canSave = !isPending;
+    }
   }
 
   const handleSave = (e: React.FormEvent) => {
@@ -258,7 +286,11 @@ export function ReplacePixelClient({
         )}
 
         {requiresReview && (
-          <div className="p-4 bg-amber-50 rounded-md border border-amber-200 space-y-3">
+          <div
+            role="status"
+            aria-live="polite"
+            className="p-4 bg-amber-50 rounded-md border border-amber-200 space-y-3"
+          >
             <div className="text-amber-800 font-medium">
               Daftar Campaign telah berubah di server.
             </div>
@@ -278,7 +310,10 @@ export function ReplacePixelClient({
         )}
 
         {saveError && (
-          <div className="p-4 bg-red-50 text-red-800 rounded-md border border-red-200">
+          <div
+            role="alert"
+            className="p-4 bg-red-50 text-red-800 rounded-md border border-red-200"
+          >
             {saveError}
           </div>
         )}
@@ -292,7 +327,12 @@ export function ReplacePixelClient({
           />
         )}
 
-        <div className="flex justify-end">
+        <div className="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-3">
+          {saveDisabledReason && !isPending && (
+            <span className="text-xs text-muted-foreground">
+              {saveDisabledReason}
+            </span>
+          )}
           <button
             type="submit"
             disabled={!canSave || isPending}

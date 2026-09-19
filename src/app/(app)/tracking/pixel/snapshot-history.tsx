@@ -54,17 +54,47 @@ export function SnapshotHistory({
     router.replace(`/tracking/pixel?${params.toString()}`);
   };
 
+  const hasActiveHistoryFilters = Boolean(
+    filters.historyLp || filters.dateFrom || filters.dateTo || filters.status,
+  );
+
+  const handleResetFilters = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("historyLp");
+    params.delete("dateFrom");
+    params.delete("dateTo");
+    params.delete("status");
+    params.delete("page");
+    router.replace(`/tracking/pixel?${params.toString()}`);
+  };
+
   return (
     <div className="space-y-4 pt-4 border-t">
-      <div>
-        <h2 className="text-xl font-bold tracking-tight">Riwayat Snapshot</h2>
-        <p className="text-sm text-muted-foreground">
-          Daftar snapshot yang telah dibekukan di server.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">Riwayat Snapshot</h2>
+          <p className="text-sm text-muted-foreground">
+            Daftar snapshot yang telah dibekukan di server.
+          </p>
+        </div>
+        {hasActiveHistoryFilters && (
+          <div>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="text-sm text-blue-600 hover:underline font-medium"
+            >
+              Reset Filter
+            </button>
+          </div>
+        )}
       </div>
 
       {historyError && (
-        <div className="p-4 bg-amber-50 text-amber-800 rounded-md border border-amber-200 text-sm">
+        <div
+          role="alert"
+          className="p-4 bg-amber-50 text-amber-800 rounded-md border border-amber-200 text-sm"
+        >
           {historyError}
         </div>
       )}
@@ -139,14 +169,30 @@ export function SnapshotHistory({
         <table className="w-full min-w-[800px] text-sm text-left">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
-              <th className="p-3 font-medium">Tanggal Bisnis</th>
-              <th className="p-3 font-medium">Waktu Snapshot</th>
-              <th className="p-3 font-medium">Landing Page</th>
-              <th className="p-3 font-medium">Status</th>
-              <th className="p-3 font-medium text-right">Jumlah Campaign</th>
-              <th className="p-3 font-medium text-right">Jumlah Membership</th>
-              <th className="p-3 font-medium">Dibuat Oleh</th>
-              <th className="p-3 font-medium text-center">Aksi</th>
+              <th scope="col" className="p-3 font-medium">
+                Tanggal Bisnis
+              </th>
+              <th scope="col" className="p-3 font-medium">
+                Waktu Snapshot
+              </th>
+              <th scope="col" className="p-3 font-medium">
+                Landing Page
+              </th>
+              <th scope="col" className="p-3 font-medium">
+                Status
+              </th>
+              <th scope="col" className="p-3 font-medium text-right">
+                Jumlah Campaign
+              </th>
+              <th scope="col" className="p-3 font-medium text-right">
+                Jumlah Membership
+              </th>
+              <th scope="col" className="p-3 font-medium">
+                Dibuat Oleh
+              </th>
+              <th scope="col" className="p-3 font-medium text-center">
+                Aksi
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y">

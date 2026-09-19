@@ -257,4 +257,102 @@ describe("VoidSnapshotModal", () => {
       expect(screen.queryByText(/FATAL/)).not.toBeInTheDocument();
     });
   });
+
+  it("P16, P17: VOID modal has dialog semantics and title referenced by aria-labelledby", () => {
+    render(
+      <VoidSnapshotModal
+        snapshotId="snap-1"
+        isOpen={true}
+        onClose={mockClose}
+      />,
+    );
+
+    // P16: role="dialog" and aria-modal="true"
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+
+    // P17: aria-labelledby references title
+    expect(dialog).toHaveAttribute("aria-labelledby", "void-modal-title");
+    const heading = screen.getByRole("heading", { name: "VOID Snapshot" });
+    expect(heading).toHaveAttribute("id", "void-modal-title");
+  });
+
+  it("P18: VOID mutation error is announced accessibly via role=alert", async () => {
+    vi.mocked(voidPixelSnapshotAction).mockRejectedValue(
+      new Error("SNAPSHOT_VOID_REASON_INVALID"),
+    );
+
+    render(
+      <VoidSnapshotModal
+        snapshotId="snap-1"
+        isOpen={true}
+        onClose={mockClose}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Alasan Pembatalan/i), {
+      target: { value: "Invalid reason" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "VOID Snapshot" }));
+
+    await waitFor(() => {
+      const alert = screen.getByRole("alert");
+      expect(alert).toBeInTheDocument();
+      expect(alert).toHaveTextContent("Alasan pembatalan (VOID) tidak valid.");
+    });
+  });
+
+  it("A8: VOID ARIA references resolve to actual rendered elements", () => {
+    render(
+      <VoidSnapshotModal
+        snapshotId="snap-1"
+        isOpen={true}
+        onClose={mockClose}
+      />,
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const labelledById = dialog.getAttribute("aria-labelledby");
+    const describedById = dialog.getAttribute("aria-describedby");
+
+    expect(labelledById).toBe("void-modal-title");
+    expect(describedById).toBe("void-modal-description");
+
+    const titleEl = document.getElementById(labelledById!);
+    const descEl = document.getElementById(describedById!);
+
+    expect(titleEl).toBeInTheDocument();
+    expect(descEl).toBeInTheDocument();
+    expect(titleEl).toHaveTextContent("VOID Snapshot");
+    expect(descEl).toHaveTextContent(
+      "Apakah Anda yakin ingin membatalkan (VOID) snapshot ini? Tindakan ini tidak dapat diurungkan.",
+    );
+  });
+
+  it("A9: no nested or duplicate live region for error feedback", async () => {
+    vi.mocked(voidPixelSnapshotAction).mockRejectedValue(
+      new Error("SNAPSHOT_NOT_FOUND"),
+    );
+
+    render(
+      <VoidSnapshotModal
+        snapshotId="snap-1"
+        isOpen={true}
+        onClose={mockClose}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Alasan Pembatalan/i), {
+      target: { value: "Test not found" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "VOID Snapshot" }));
+
+    await waitFor(() => {
+      const alerts = screen.getAllByRole("alert");
+      expect(alerts).toHaveLength(1);
+      // Ensure the alert is not nested inside any other live region
+      expect(alerts[0].closest('[role="status"]')).toBeNull();
+    });
+  });
 });

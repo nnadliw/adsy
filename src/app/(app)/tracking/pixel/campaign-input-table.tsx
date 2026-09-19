@@ -34,16 +34,30 @@ export function CampaignInputTable({
       <table className="w-full min-w-[800px] text-sm text-left">
         <thead className="bg-muted/50 text-muted-foreground">
           <tr>
-            <th className="p-3 font-medium">Meta Campaign</th>
-            <th className="p-3 font-medium">Ad Account</th>
-            <th className="p-3 font-medium text-right">IKLAN</th>
-            <th className="p-3 font-medium text-right">WEB</th>
-            <th className="p-3 font-medium text-right">SLSH</th>
-            <th className="p-3 font-medium text-right">Spend</th>
-            <th className="p-3 font-medium text-right">
+            <th scope="col" className="p-3 font-medium">
+              Meta Campaign
+            </th>
+            <th scope="col" className="p-3 font-medium">
+              Ad Account
+            </th>
+            <th scope="col" className="p-3 font-medium text-right">
+              IKLAN
+            </th>
+            <th scope="col" className="p-3 font-medium text-right">
+              WEB
+            </th>
+            <th scope="col" className="p-3 font-medium text-right">
+              SLSH
+            </th>
+            <th scope="col" className="p-3 font-medium text-right">
+              Spend
+            </th>
+            <th scope="col" className="p-3 font-medium text-right">
               Meta Conversion Value
             </th>
-            <th className="p-3 font-medium text-right">ROAS</th>
+            <th scope="col" className="p-3 font-medium text-right">
+              ROAS
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y">
@@ -69,6 +83,8 @@ export function CampaignInputTable({
               state.spendStr,
             );
 
+            const campaignIdentity = row.metaCampaignName || row.metaCampaignId;
+
             return (
               <tr key={row.metaCampaignId} className="hover:bg-muted/30">
                 <td className="p-3">
@@ -89,6 +105,8 @@ export function CampaignInputTable({
                   <input
                     type="text"
                     inputMode="numeric"
+                    aria-label={`IKLAN untuk ${campaignIdentity}`}
+                    placeholder="0"
                     disabled={disabled}
                     className="w-24 px-2 py-1 border rounded text-right tabular-nums disabled:bg-muted disabled:text-muted-foreground"
                     value={state.iklanStr || ""}
@@ -112,6 +130,8 @@ export function CampaignInputTable({
                   <input
                     type="text"
                     inputMode="numeric"
+                    aria-label={`Spend untuk ${campaignIdentity}`}
+                    placeholder="0"
                     disabled={disabled}
                     className="w-32 px-2 py-1 border rounded text-right tabular-nums disabled:bg-muted disabled:text-muted-foreground"
                     value={state.spendStr || ""}
@@ -128,6 +148,8 @@ export function CampaignInputTable({
                   <input
                     type="text"
                     inputMode="numeric"
+                    aria-label={`Meta Conversion Value untuk ${campaignIdentity}`}
+                    placeholder="0"
                     disabled={disabled}
                     className="w-32 px-2 py-1 border rounded text-right tabular-nums disabled:bg-muted disabled:text-muted-foreground"
                     value={state.metaConversionValueStr || ""}

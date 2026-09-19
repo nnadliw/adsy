@@ -28,8 +28,12 @@ export function PixelClient({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const [lp, setLp] = useState(selectedLp);
-  const [date, setDate] = useState(selectedDate);
+  const [lp, setLp] = useState(
+    selectedLp || initialPreview?.landingPage.id || "",
+  );
+  const [date, setDate] = useState(
+    selectedDate || initialPreview?.businessDate || "",
+  );
 
   const [inputState, setInputState] = useState<
     Record<string, CampaignInputState>
@@ -37,6 +41,9 @@ export function PixelClient({
   const [requiresReview, setRequiresReview] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+  const [createdSnapshotId, setCreatedSnapshotId] = useState<string | null>(
+    null,
+  );
 
   const [prevPreview, setPrevPreview] = useState<PixelSnapshotPreview | null>(
     initialPreview,
@@ -85,6 +92,7 @@ export function PixelClient({
   const updateUrl = (newLp: string, newDate: string) => {
     setSaveError(null);
     setSaveSuccess(null);
+    setCreatedSnapshotId(null);
     setRequiresReview(false);
 
     const params = new URLSearchParams(window.location.search);
@@ -118,34 +126,62 @@ export function PixelClient({
     });
   };
 
-  // Validation
+  // Validation and disabled reason
   let canSave = false;
-  if (
-    initialPreview &&
-    initialPreview.websiteDataStatus === "AVAILABLE" &&
-    initialPreview.rows.length > 0 &&
-    !requiresReview &&
-    !isPending
-  ) {
-    canSave = initialPreview.rows.every((row) => {
-      const state = inputState[row.metaCampaignId];
-      if (!state) return false;
+  let saveDisabledReason: string | null = null;
 
-      const iklan = parseIklan(state.iklanStr);
-      if (iklan === null) return false;
+  if (initialPreview) {
+    if (initialPreview.websiteDataStatus === "UNKNOWN") {
+      saveDisabledReason =
+        "Data website untuk Landing Page dan tanggal ini belum tersedia.";
+    } else if (requiresReview) {
+      saveDisabledReason = "Periksa data terbaru sebelum melanjutkan.";
+    } else if (initialPreview.rows.length === 0) {
+      saveDisabledReason = "Tidak ada Meta Campaign aktif.";
+    } else {
+      let hasIncomplete = false;
+      let hasInvalid = false;
 
-      try {
-        const sp = parseWholeRupiah(state.spendStr);
-        const cv = parseWholeRupiah(state.metaConversionValueStr);
-        if (sp > 9223372036854775807n || cv > 9223372036854775807n) {
-          return false;
+      for (const row of initialPreview.rows) {
+        const state = inputState[row.metaCampaignId];
+        if (
+          !state ||
+          state.iklanStr.trim() === "" ||
+          state.spendStr.trim() === "" ||
+          state.metaConversionValueStr.trim() === ""
+        ) {
+          hasIncomplete = true;
+          break;
         }
-      } catch {
-        return false;
+
+        const iklan = parseIklan(state.iklanStr);
+        if (iklan === null) {
+          hasInvalid = true;
+          break;
+        }
+
+        try {
+          const sp = parseWholeRupiah(state.spendStr);
+          const cv = parseWholeRupiah(state.metaConversionValueStr);
+          if (sp > 9223372036854775807n || cv > 9223372036854775807n) {
+            hasInvalid = true;
+            break;
+          }
+        } catch {
+          hasInvalid = true;
+          break;
+        }
       }
 
-      return true;
-    });
+      if (hasIncomplete) {
+        saveDisabledReason =
+          "Lengkapi IKLAN, Spend, dan Meta Conversion Value untuk semua campaign.";
+      } else if (hasInvalid) {
+        saveDisabledReason = "Periksa kembali input Meta yang tidak valid.";
+      } else {
+        canSave = !isPending;
+      }
+    }
   }
 
   const handleSave = () => {
@@ -153,6 +189,7 @@ export function PixelClient({
 
     setSaveError(null);
     setSaveSuccess(null);
+    setCreatedSnapshotId(null);
 
     const items = initialPreview.rows.map((row) => {
       const state = inputState[row.metaCampaignId];
@@ -168,7 +205,7 @@ export function PixelClient({
 
     startTransition(async () => {
       try {
-        await createPixelSnapshotAction({
+        const res = await createPixelSnapshotAction({
           landingPageId: initialPreview.landingPage.id,
           businessDate: initialPreview.businessDate,
           campaignMembershipFingerprint:
@@ -177,6 +214,7 @@ export function PixelClient({
         });
 
         setSaveSuccess(`Snapshot berhasil disimpan.`);
+        setCreatedSnapshotId(res.snapshotId);
         setInputState((prev) => {
           const next = { ...prev };
           for (const key in next) {
@@ -232,8 +270,18 @@ export function PixelClient({
         </div>
       </div>
 
+      {!initialPreview && (!lp || !date) && !initialPreviewError && (
+        <div className="p-4 bg-muted/40 text-muted-foreground rounded-md border text-sm">
+          Pilih Landing Page dan Tanggal Bisnis untuk memuat data website dan
+          mengisi data Meta.
+        </div>
+      )}
+
       {initialPreviewError && (
-        <div className="p-4 bg-red-50 text-red-800 rounded-md border border-red-200">
+        <div
+          role="alert"
+          className="p-4 bg-red-50 text-red-800 rounded-md border border-red-200"
+        >
           {initialPreviewError}
         </div>
       )}
@@ -292,7 +340,11 @@ export function PixelClient({
           )}
 
           {requiresReview && (
-            <div className="p-4 bg-amber-50 rounded-md border border-amber-200 space-y-3">
+            <div
+              role="status"
+              aria-live="polite"
+              className="p-4 bg-amber-50 rounded-md border border-amber-200 space-y-3"
+            >
               <div className="text-amber-800 font-medium">
                 Daftar Campaign telah berubah di server.
               </div>
@@ -312,14 +364,29 @@ export function PixelClient({
           )}
 
           {saveError && (
-            <div className="p-4 bg-red-50 text-red-800 rounded-md border border-red-200">
+            <div
+              role="alert"
+              className="p-4 bg-red-50 text-red-800 rounded-md border border-red-200"
+            >
               {saveError}
             </div>
           )}
 
           {saveSuccess && (
-            <div className="p-4 bg-green-50 text-green-800 rounded-md border border-green-200">
-              {saveSuccess}
+            <div
+              role="status"
+              aria-live="polite"
+              className="p-4 bg-green-50 text-green-800 rounded-md border border-green-200 flex items-center justify-between gap-4 text-sm"
+            >
+              <span>{saveSuccess}</span>
+              {createdSnapshotId && (
+                <Link
+                  href={`/tracking/pixel/snapshots/${createdSnapshotId}`}
+                  className="font-medium text-green-900 underline hover:text-green-700 inline-flex items-center gap-1"
+                >
+                  Lihat Detail &rarr;
+                </Link>
+              )}
             </div>
           )}
 
@@ -330,7 +397,12 @@ export function PixelClient({
             disabled={isPending}
           />
 
-          <div className="flex justify-end">
+          <div className="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-3">
+            {saveDisabledReason && !isPending && (
+              <span className="text-xs text-muted-foreground">
+                {saveDisabledReason}
+              </span>
+            )}
             <button
               onClick={handleSave}
               disabled={!canSave || isPending}
