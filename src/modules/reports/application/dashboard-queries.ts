@@ -5,6 +5,12 @@ import { resolveBusinessDateBounds } from "@/modules/snapshots/application/previ
 
 export interface DashboardReport {
   selectedDate: string;
+  landingPageRows: Array<{
+    landingPageId: string;
+    landingPageName: string;
+    hasWebsiteData: boolean;
+    hasMetaSnapshot: boolean;
+  }>;
   completeness: {
     websiteState: "COMPLETE" | "PARTIAL" | "MISSING";
     metaState: "COMPLETE" | "PARTIAL" | "MISSING";
@@ -50,45 +56,55 @@ export class DashboardQueriesService {
     resolveBusinessDateBounds(date); // Validates format YYYY-MM-DD
 
     const universeSql = sql`
+      WITH evidence_agg AS (
+        SELECT
+          evidence.landing_page_id,
+          BOOL_OR(evidence.has_confirmed_coverage) AS has_confirmed_coverage
+        FROM (
+          SELECT
+            ib.landing_page_id,
+            TRUE AS has_confirmed_coverage
+          FROM import_batches ib
+          WHERE ib.status = 'CONFIRMED'
+            AND ib.coverage_business_date = ${date}
+          GROUP BY ib.landing_page_id
+
+          UNION ALL
+
+          SELECT
+            ib.landing_page_id,
+            FALSE AS has_confirmed_coverage
+          FROM website_transactions wt
+          JOIN import_batches ib ON wt.import_batch_id = ib.id
+          WHERE wt.status IN ('SUCCESS', 'WAITING')
+            AND TO_CHAR(wt.transaction_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ${date}
+          GROUP BY ib.landing_page_id
+
+          UNION ALL
+
+          SELECT
+            ps.landing_page_id,
+            FALSE AS has_confirmed_coverage
+          FROM pixel_snapshots ps
+          WHERE ps.status = 'VALID'
+            AND TO_CHAR(ps.business_date, 'YYYY-MM-DD') = ${date}
+          GROUP BY ps.landing_page_id
+        ) AS evidence
+        GROUP BY evidence.landing_page_id
+      )
       SELECT
-        evidence.landing_page_id,
-        BOOL_OR(evidence.has_confirmed_coverage) AS has_confirmed_coverage
-      FROM (
-        SELECT
-          ib.landing_page_id,
-          TRUE AS has_confirmed_coverage
-        FROM import_batches ib
-        WHERE ib.status = 'CONFIRMED'
-          AND ib.coverage_business_date = ${date}
-        GROUP BY ib.landing_page_id
-
-        UNION ALL
-
-        SELECT
-          ib.landing_page_id,
-          FALSE AS has_confirmed_coverage
-        FROM website_transactions wt
-        JOIN import_batches ib ON wt.import_batch_id = ib.id
-        WHERE wt.status IN ('SUCCESS', 'WAITING')
-          AND TO_CHAR(wt.transaction_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ${date}
-        GROUP BY ib.landing_page_id
-
-        UNION ALL
-
-        SELECT
-          ps.landing_page_id,
-          FALSE AS has_confirmed_coverage
-        FROM pixel_snapshots ps
-        WHERE ps.status = 'VALID'
-          AND TO_CHAR(ps.business_date, 'YYYY-MM-DD') = ${date}
-        GROUP BY ps.landing_page_id
-      ) AS evidence
-      GROUP BY evidence.landing_page_id
+        ea.landing_page_id,
+        ea.has_confirmed_coverage,
+        COALESCE(lp.name, ea.landing_page_id) AS landing_page_name
+      FROM evidence_agg ea
+      LEFT JOIN landing_pages lp ON ea.landing_page_id = lp.id
+      ORDER BY COALESCE(lp.name, ea.landing_page_id) ASC, ea.landing_page_id ASC
     `;
 
     const universeRows = (await db.execute(universeSql)) as unknown as Array<{
       landing_page_id: string;
       has_confirmed_coverage: boolean;
+      landing_page_name: string;
     }>;
 
     const relevantLandingPageCount = universeRows.length;
@@ -121,6 +137,7 @@ export class DashboardQueriesService {
           successRoas: null,
         },
         campaignRows: [],
+        landingPageRows: [],
       };
     }
 
@@ -336,6 +353,16 @@ export class DashboardQueriesService {
         successRoas,
       },
       campaignRows,
+      landingPageRows: universeRows.map((uRow) => {
+        const wRow = websiteDataMap.get(uRow.landing_page_id);
+        const hasWebsiteMetrics = !!wRow || uRow.has_confirmed_coverage;
+        return {
+          landingPageId: uRow.landing_page_id,
+          landingPageName: uRow.landing_page_name,
+          hasWebsiteData: hasWebsiteMetrics,
+          hasMetaSnapshot: !!latestSnapshotMap.get(uRow.landing_page_id),
+        };
+      }),
     };
   }
 
