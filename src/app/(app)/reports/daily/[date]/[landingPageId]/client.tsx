@@ -72,6 +72,7 @@ function getSingleParam(
 }
 
 export function DailyDetailClient({
+  landingPageId,
   summaryRow,
   snapshotDetail,
   searchParams,
@@ -101,6 +102,32 @@ export function DailyDetailClient({
 
   const returnQuery = returnParams.toString();
   const returnUrl = `/reports/himpunan-all${returnQuery ? `?${returnQuery}` : ""}`;
+
+  const buildAuditUrl = (metric: string) => {
+    const params = new URLSearchParams();
+    params.set("landingPageId", landingPageId);
+    params.set("businessDate", summaryRow.businessDate);
+    params.set("metric", metric);
+    params.set("from", "daily");
+
+    if (rawFromLp && isValidUuid(rawFromLp)) {
+      params.set("fromLp", rawFromLp);
+    }
+    if (rawFromDateFrom && isValidDateString(rawFromDateFrom)) {
+      params.set("fromDateFrom", rawFromDateFrom);
+    }
+    if (rawFromDateTo && isValidDateString(rawFromDateTo)) {
+      params.set("fromDateTo", rawFromDateTo);
+    }
+    if (rawFromPage) {
+      const cleanPage = sanitizePage(rawFromPage);
+      if (cleanPage) {
+        params.set("fromPage", cleanPage);
+      }
+    }
+
+    return `/reports/transactions?${params.toString()}`;
+  };
 
   return (
     <div className="space-y-6">
@@ -149,32 +176,86 @@ export function DailyDetailClient({
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div className="text-slate-500">Success Revenue:</div>
               <div className="text-right font-medium text-slate-900">
-                {renderMoney(summaryRow.successRevenue)}
+                {summaryRow.successRevenue !== null ? (
+                  <Link
+                    href={buildAuditUrl("successRevenue")}
+                    className="text-blue-600 hover:text-blue-800 hover:underline"
+                  >
+                    {renderMoney(summaryRow.successRevenue)}
+                  </Link>
+                ) : (
+                  renderMoney(null)
+                )}
               </div>
               <div className="text-slate-500">Waiting Revenue:</div>
               <div className="text-right font-medium text-slate-900">
-                {renderMoney(summaryRow.waitingRevenue)}
+                {summaryRow.waitingRevenue !== null ? (
+                  <Link
+                    href={buildAuditUrl("waitingRevenue")}
+                    className="text-blue-600 hover:text-blue-800 hover:underline"
+                  >
+                    {renderMoney(summaryRow.waitingRevenue)}
+                  </Link>
+                ) : (
+                  renderMoney(null)
+                )}
               </div>
               <div className="text-slate-500 font-semibold border-t pt-1 border-slate-100">
                 Website Revenue:
               </div>
               <div className="text-right font-bold text-slate-900 border-t pt-1 border-slate-100">
-                {renderMoney(summaryRow.websiteRevenue)}
+                {summaryRow.websiteRevenue !== null ? (
+                  <Link
+                    href={buildAuditUrl("websiteRevenue")}
+                    className="text-blue-600 hover:text-blue-800 hover:underline"
+                  >
+                    {renderMoney(summaryRow.websiteRevenue)}
+                  </Link>
+                ) : (
+                  renderMoney(null)
+                )}
               </div>
 
               <div className="text-slate-500 mt-2">Success Leads:</div>
               <div className="text-right font-medium text-slate-900 mt-2">
-                {renderCount(summaryRow.successLeads)}
+                {summaryRow.successLeads !== null ? (
+                  <Link
+                    href={buildAuditUrl("successLeads")}
+                    className="text-blue-600 hover:text-blue-800 hover:underline"
+                  >
+                    {renderCount(summaryRow.successLeads)}
+                  </Link>
+                ) : (
+                  renderCount(null)
+                )}
               </div>
               <div className="text-slate-500">Waiting Leads:</div>
               <div className="text-right font-medium text-slate-900">
-                {renderCount(summaryRow.waitingLeads)}
+                {summaryRow.waitingLeads !== null ? (
+                  <Link
+                    href={buildAuditUrl("waitingLeads")}
+                    className="text-blue-600 hover:text-blue-800 hover:underline"
+                  >
+                    {renderCount(summaryRow.waitingLeads)}
+                  </Link>
+                ) : (
+                  renderCount(null)
+                )}
               </div>
               <div className="text-slate-500 font-semibold border-t pt-1 border-slate-100">
                 Website Acquisition:
               </div>
               <div className="text-right font-bold text-slate-900 border-t pt-1 border-slate-100">
-                {renderCount(summaryRow.websiteAcquisition)}
+                {summaryRow.websiteAcquisition !== null ? (
+                  <Link
+                    href={buildAuditUrl("webLeads")}
+                    className="text-blue-600 hover:text-blue-800 hover:underline"
+                  >
+                    {renderCount(summaryRow.websiteAcquisition)}
+                  </Link>
+                ) : (
+                  renderCount(null)
+                )}
               </div>
             </div>
           </div>

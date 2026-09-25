@@ -537,4 +537,107 @@ describe("DailyDetailClient", () => {
     expect(screen.queryByText(/XLSX/i)).toBeNull();
     expect(screen.queryByText(/Download/i)).toBeNull();
   });
+
+  it("7.5B Drilldowns: Website metrics link to Transaction Audit preserving identity and origin parameters", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{
+          fromLp: validUuid,
+          fromDateFrom: "2026-09-01",
+          fromDateTo: "2026-09-30",
+          fromPage: "2",
+        }}
+      />,
+    );
+
+    // 1. Success Revenue
+    const successRevLink = screen.getByRole("link", { name: "Rp5.000.000" });
+    expect(successRevLink.getAttribute("href")).toBe(
+      `/reports/transactions?landingPageId=${validUuid}&businessDate=2026-09-19&metric=successRevenue&from=daily&fromLp=${validUuid}&fromDateFrom=2026-09-01&fromDateTo=2026-09-30&fromPage=2`,
+    );
+    expect(successRevLink.getAttribute("href")).toContain("metric=successRevenue");
+    expect(successRevLink.getAttribute("href")).toContain(`landingPageId=${validUuid}`);
+    expect(successRevLink.getAttribute("href")).toContain("businessDate=2026-09-19");
+    expect(successRevLink.getAttribute("href")).toContain("from=daily");
+
+    // 2. Waiting Revenue
+    const waitingRevLink = screen.getByRole("link", { name: "Rp1.000.000" });
+    expect(waitingRevLink.getAttribute("href")).toContain("metric=waitingRevenue");
+
+    // 3. Website Revenue
+    const webRevLink = screen.getByRole("link", { name: "Rp6.000.000" });
+    expect(webRevLink.getAttribute("href")).toContain("metric=websiteRevenue");
+
+    // 4. Success Leads
+    const successLeadsLink = screen.getByRole("link", { name: "50" });
+    expect(successLeadsLink.getAttribute("href")).toContain("metric=successLeads");
+
+    // 5. Waiting Leads
+    const waitingLeadsLink = screen.getByRole("link", { name: "15" });
+    expect(waitingLeadsLink.getAttribute("href")).toContain("metric=waitingLeads");
+
+    // 6. Website Acquisition
+    const webAcqLink = screen.getByRole("link", { name: "65" });
+    expect(webAcqLink.getAttribute("href")).toContain("metric=webLeads");
+  });
+
+  it("7.5B Drilldowns: Meta metrics and snapshot breakdown items are NOT linked to Transaction Audit", () => {
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={defaultSummaryRow}
+        snapshotDetail={defaultSnapshotDetail}
+        searchParams={{}}
+      />,
+    );
+
+    // Meta Leads = 70 (not a link)
+    const metaLeadsEl = screen.getByText("70");
+    expect(metaLeadsEl.closest("a")).toBeNull();
+
+    // Meta Conversion Value = Rp7.000.000 (not a link)
+    const metaConvEl = screen.getByText("Rp7.000.000");
+    expect(metaConvEl.closest("a")).toBeNull();
+
+    // Rates & ROAS are not links
+    expect(screen.getByText("0,83").closest("a")).toBeNull();
+    expect(screen.getByText("7,00").closest("a")).toBeNull();
+    expect(screen.getByText("6,00").closest("a")).toBeNull();
+
+    // Snapshot breakdown items are not transaction audit links
+    const campActiveEl = screen.getByText("Campaign Active");
+    expect(campActiveEl.closest("a")).toBeNull();
+  });
+
+  it("7.5B Drilldowns: Null website metrics render as — and are NOT linked", () => {
+    const nullRow: DailyReportRow = {
+      ...defaultSummaryRow,
+      successRevenue: null,
+      waitingRevenue: null,
+      websiteRevenue: null,
+      successLeads: null,
+      waitingLeads: null,
+      websiteAcquisition: null,
+    };
+
+    render(
+      <DailyDetailClient
+        date="2026-09-19"
+        landingPageId={validUuid}
+        summaryRow={nullRow}
+        snapshotDetail={null}
+        searchParams={{}}
+      />,
+    );
+
+    const links = screen.queryAllByRole("link");
+    // Only the back link to Himpunan All should exist
+    expect(links.length).toBe(1);
+    expect(links[0].getAttribute("href")).toBe("/reports/himpunan-all");
+  });
 });

@@ -94,6 +94,26 @@ export function HimpunanReportClient({
     return query ? `${base}?${query}` : base;
   };
 
+  const buildAuditUrl = (
+    rowBusinessDate: string,
+    rowLandingPageId: string,
+    metric: string,
+  ) => {
+    const params = new URLSearchParams();
+    params.set("landingPageId", rowLandingPageId);
+    params.set("businessDate", rowBusinessDate);
+    params.set("metric", metric);
+    params.set("from", "himpunan");
+
+    if (filters.lp) params.set("fromLp", filters.lp);
+    if (filters.dateFrom) params.set("fromDateFrom", filters.dateFrom);
+    if (filters.dateTo) params.set("fromDateTo", filters.dateTo);
+    const currentPage = searchParams?.get("page");
+    if (currentPage) params.set("fromPage", currentPage);
+
+    return `/reports/transactions?${params.toString()}`;
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -410,13 +430,52 @@ export function HimpunanReportClient({
 
                     {/* Pendapatan & Nilai Konversi */}
                     <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {renderMoney(row.successRevenue)}
+                      {row.successRevenue !== null ? (
+                        <Link
+                          href={buildAuditUrl(
+                            row.businessDate,
+                            row.landingPageId,
+                            "successRevenue",
+                          )}
+                          className="text-blue-600 hover:text-blue-800 hover:underline"
+                        >
+                          {renderMoney(row.successRevenue)}
+                        </Link>
+                      ) : (
+                        renderMoney(null)
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {renderMoney(row.waitingRevenue)}
+                      {row.waitingRevenue !== null ? (
+                        <Link
+                          href={buildAuditUrl(
+                            row.businessDate,
+                            row.landingPageId,
+                            "waitingRevenue",
+                          )}
+                          className="text-blue-600 hover:text-blue-800 hover:underline"
+                        >
+                          {renderMoney(row.waitingRevenue)}
+                        </Link>
+                      ) : (
+                        renderMoney(null)
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-medium">
-                      {renderMoney(row.websiteRevenue)}
+                      {row.websiteRevenue !== null ? (
+                        <Link
+                          href={buildAuditUrl(
+                            row.businessDate,
+                            row.landingPageId,
+                            "websiteRevenue",
+                          )}
+                          className="text-blue-600 hover:text-blue-800 hover:underline"
+                        >
+                          {renderMoney(row.websiteRevenue)}
+                        </Link>
+                      ) : (
+                        renderMoney(null)
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
                       {renderMoney(row.metaConversionValue)}
@@ -430,13 +489,52 @@ export function HimpunanReportClient({
 
                     {/* Akuisisi & Leads */}
                     <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {renderCount(row.successLeads)}
+                      {row.successLeads !== null ? (
+                        <Link
+                          href={buildAuditUrl(
+                            row.businessDate,
+                            row.landingPageId,
+                            "successLeads",
+                          )}
+                          className="text-blue-600 hover:text-blue-800 hover:underline"
+                        >
+                          {renderCount(row.successLeads)}
+                        </Link>
+                      ) : (
+                        renderCount(null)
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {renderCount(row.waitingLeads)}
+                      {row.waitingLeads !== null ? (
+                        <Link
+                          href={buildAuditUrl(
+                            row.businessDate,
+                            row.landingPageId,
+                            "waitingLeads",
+                          )}
+                          className="text-blue-600 hover:text-blue-800 hover:underline"
+                        >
+                          {renderCount(row.waitingLeads)}
+                        </Link>
+                      ) : (
+                        renderCount(null)
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-medium">
-                      {renderCount(row.websiteAcquisition)}
+                      {row.websiteAcquisition !== null ? (
+                        <Link
+                          href={buildAuditUrl(
+                            row.businessDate,
+                            row.landingPageId,
+                            "webLeads",
+                          )}
+                          className="text-blue-600 hover:text-blue-800 hover:underline"
+                        >
+                          {renderCount(row.websiteAcquisition)}
+                        </Link>
+                      ) : (
+                        renderCount(null)
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
                       {renderCount(row.metaLeads)}

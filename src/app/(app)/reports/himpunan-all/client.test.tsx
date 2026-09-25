@@ -615,4 +615,92 @@ describe("HimpunanReportClient", () => {
       "/reports/daily/2026-09-01/lp-1?fromLp=lp-1&fromDateFrom=2026-09-01&fromDateTo=2026-09-05&fromPage=2",
     );
   });
+
+  it("7.5B Drilldowns: Website metrics link to Transaction Audit preserving row identities and Himpunan origin", () => {
+    vi.mocked(useSearchParams).mockReturnValue(
+      new URLSearchParams("lp=lp-1&dateFrom=2026-09-01&page=2") as never,
+    );
+
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 2,
+      pageSize: 20,
+      total: 25,
+      totalPages: 2,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{ lp: "lp-1", dateFrom: "2026-09-01", page: 2 }}
+      />,
+    );
+
+    // 1. Success Revenue (Rp3.000.000)
+    const successRevLink = screen.getByRole("link", { name: "Rp3.000.000" });
+    expect(successRevLink.getAttribute("href")).toContain("/reports/transactions?");
+    expect(successRevLink.getAttribute("href")).toContain("landingPageId=lp-1");
+    expect(successRevLink.getAttribute("href")).toContain("businessDate=2026-09-01");
+    expect(successRevLink.getAttribute("href")).toContain("metric=successRevenue");
+    expect(successRevLink.getAttribute("href")).toContain("from=himpunan");
+    expect(successRevLink.getAttribute("href")).toContain("fromLp=lp-1");
+    expect(successRevLink.getAttribute("href")).toContain("fromDateFrom=2026-09-01");
+
+    // 2. Waiting Revenue (Rp2.000.000)
+    const waitingRevLink = screen.getByRole("link", { name: "Rp2.000.000" });
+    expect(waitingRevLink.getAttribute("href")).toContain("metric=waitingRevenue");
+
+    // 3. Website Revenue (Rp5.000.000)
+    const webRevLink = screen.getByRole("link", { name: "Rp5.000.000" });
+    expect(webRevLink.getAttribute("href")).toContain("metric=websiteRevenue");
+
+    // 4. Success Leads (3)
+    const successLeadsLink = screen.getByRole("link", { name: "3" });
+    expect(successLeadsLink.getAttribute("href")).toContain("metric=successLeads");
+
+    // 5. Waiting Leads (2)
+    const waitingLeadsLink = screen.getByRole("link", { name: "2" });
+    expect(waitingLeadsLink.getAttribute("href")).toContain("metric=waitingLeads");
+
+    // 6. Website Acquisition (5)
+    const webAcqLink = screen.getByRole("link", { name: "5" });
+    expect(webAcqLink.getAttribute("href")).toContain("metric=webLeads");
+  });
+
+  it("7.5B Drilldowns: Meta metrics, gaps, and rates in Himpunan All are NOT linked to Transaction Audit", () => {
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    // Meta Conversion Value = Rp6.000.000 (not a link)
+    const metaConvEl = screen.getByText("Rp6.000.000");
+    expect(metaConvEl.closest("a")).toBeNull();
+
+    // Spend = Rp2.000.000 (not a link)
+    // Note: Waiting Revenue is also Rp2.000.000 which IS a link. The second one is Spend.
+    const twoMillionElements = screen.getAllByText("Rp2.000.000");
+    const spendEl = twoMillionElements.find((el) => el.closest("a") === null);
+    expect(spendEl).toBeDefined();
+
+    // Meta Leads = 4 (not a link)
+    const metaLeadsEl = screen.getByText("4");
+    expect(metaLeadsEl.closest("a")).toBeNull();
+
+    // Gaps and Rates are not links
+    expect(screen.getByText("-1").closest("a")).toBeNull();
+    expect(screen.getByText("0,4").closest("a")).toBeNull();
+  });
 });
