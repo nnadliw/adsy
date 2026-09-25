@@ -10,12 +10,6 @@ type PageDefinition = {
 };
 
 const pages: Record<string, PageDefinition> = {
-  dashboard: {
-    title: "Dashboard",
-    description:
-      "Ringkasan performa harian akan menggunakan latest valid frozen snapshot state.",
-    phase: "Phase 6 — Reporting",
-  },
   "tracking/pixel": {
     title: "Analisa Pixel",
     description:
