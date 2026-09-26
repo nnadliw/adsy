@@ -1256,4 +1256,181 @@ describe("DashboardQueriesService", () => {
       await expect(service.getDashboardReport("invalid-date")).rejects.toThrow();
     });
   });
+
+  describe("7.8D.2 — Dashboard PostgreSQL type fix and regression invariants", () => {
+    it("D1 & D3 — named Landing Page returns normal textual name and unchanged landingPageId", async () => {
+      queueExecuteResults(
+        [{ landing_page_id: "a0000000-0000-0000-0000-000000000001", has_confirmed_coverage: true, landing_page_name: "Promo Product A" }],
+        [],
+        [],
+      );
+      const report = await service.getDashboardReport("2026-09-01");
+      expect(report.landingPageRows).toHaveLength(1);
+      expect(report.landingPageRows[0].landingPageName).toBe("Promo Product A");
+      expect(report.landingPageRows[0].landingPageId).toBe("a0000000-0000-0000-0000-000000000001");
+    });
+
+    it("D2 & D3 — fallback landingPageName remains identifier represented as text when name is unavailable", async () => {
+      const fallbackUuid = "b0000000-0000-0000-0000-000000000002";
+      queueExecuteResults(
+        [{ landing_page_id: fallbackUuid, has_confirmed_coverage: true, landing_page_name: fallbackUuid }],
+        [],
+        [],
+      );
+      const report = await service.getDashboardReport("2026-09-01");
+      expect(report.landingPageRows).toHaveLength(1);
+      expect(report.landingPageRows[0].landingPageName).toBe(fallbackUuid);
+      expect(typeof report.landingPageRows[0].landingPageName).toBe("string");
+      expect(report.landingPageRows[0].landingPageId).toBe(fallbackUuid);
+    });
+
+    it("D4 — deterministic ordering contract in SQL: landingPageName ASC then landingPageId ASC with text cast", async () => {
+      queueExecuteResults(
+        [
+          { landing_page_id: "b0000000-0000-0000-0000-000000000002", has_confirmed_coverage: true, landing_page_name: "Alpha" },
+          { landing_page_id: "a0000000-0000-0000-0000-000000000001", has_confirmed_coverage: true, landing_page_name: "Beta" },
+        ],
+        [],
+        [],
+      );
+      const report = await service.getDashboardReport("2026-09-01");
+      expect(report.landingPageRows[0].landingPageName).toBe("Alpha");
+      expect(report.landingPageRows[1].landingPageName).toBe("Beta");
+
+      // Verify the generated SQL query chunks contain the explicit ::text cast in both projection and order by
+      const firstCallArg = vi.mocked(db.execute).mock.calls[0][0] as unknown;
+      const rawSql = JSON.stringify(firstCallArg);
+      expect(rawSql).toContain("COALESCE(lp.name, ea.landing_page_id::text) AS landing_page_name");
+      expect(rawSql).toContain("ORDER BY COALESCE(lp.name, ea.landing_page_id::text) ASC, ea.landing_page_id ASC");
+    });
+
+    it("D5 — landingPageRows count and completeness invariants remain unchanged", async () => {
+      queueExecuteResults(
+        [
+          { landing_page_id: "lp1", has_confirmed_coverage: true, landing_page_name: "Page 1" },
+          { landing_page_id: "lp2", has_confirmed_coverage: false, landing_page_name: "Page 2" },
+        ],
+        [
+          { landing_page_id: "lp1", success_revenue: "1000", waiting_revenue: "0", success_leads: 1, waiting_leads: 0 },
+        ],
+        [
+          { id: "snap1", landing_page_id: "lp1", captured_at: "2026-09-01T10:00:00Z" },
+        ],
+        [],
+      );
+      const report = await service.getDashboardReport("2026-09-01");
+      expect(report.landingPageRows.length).toBe(report.completeness.relevantLandingPageCount);
+      expect(report.completeness.websiteKnownLandingPageCount).toBe(1);
+      expect(report.completeness.metaKnownLandingPageCount).toBe(1);
+      expect(report.completeness.relevantLandingPageCount).toBe(2);
+      expect(report.completeness.websiteState).toBe("PARTIAL");
+      expect(report.completeness.metaState).toBe("PARTIAL");
+    });
+
+    it("D6 — KPI contract remains unchanged", async () => {
+      queueExecuteResults(
+        [{ landing_page_id: "lp1", has_confirmed_coverage: true, landing_page_name: "Page 1" }],
+        [
+          { landing_page_id: "lp1", success_revenue: "2000", waiting_revenue: "1000", success_leads: 2, waiting_leads: 1 },
+        ],
+        [
+          { id: "snap1", landing_page_id: "lp1", captured_at: "2026-09-01T10:00:00Z" },
+        ],
+        [
+          {
+            snapshot_id: "snap1",
+            meta_leads: 6,
+            spend: "1500",
+            meta_conversion_value: "4500",
+            website_leads: 3,
+            meta_campaign_id: "mc1",
+            campaign_name: "Camp 1",
+            ad_account_id: "aa1",
+            ad_account_name: "Ad Acc 1",
+          },
+        ],
+      );
+      const report = await service.getDashboardReport("2026-09-01");
+      expect(report.overview).toEqual({
+        metaLeads: 6,
+        webLeads: 3,
+        trackingGap: 3,
+        adSpend: "1500",
+        metaConversionValue: "4500",
+        websiteRevenue: "3000",
+      });
+      expect(report.roas).toEqual({
+        metaRoas: "3",
+        websiteRoas: "2",
+        successRoas: "1.3333",
+      });
+    });
+
+    it("D7 — campaignRows contract remains unchanged", async () => {
+      queueExecuteResults(
+        [{ landing_page_id: "lp1", has_confirmed_coverage: true, landing_page_name: "Page 1" }],
+        [],
+        [
+          { id: "snap1", landing_page_id: "lp1", captured_at: "2026-09-01T10:00:00Z" },
+        ],
+        [
+          {
+            snapshot_id: "snap1",
+            meta_leads: 10,
+            spend: "2000",
+            meta_conversion_value: "5000",
+            website_leads: 8,
+            meta_campaign_id: "mc10",
+            campaign_name: "Campaign 10",
+            ad_account_id: "aa10",
+            ad_account_name: "Account 10",
+          },
+        ],
+      );
+      const report = await service.getDashboardReport("2026-09-01");
+      expect(report.campaignRows).toHaveLength(1);
+      expect(report.campaignRows[0]).toEqual({
+        adAccountId: "aa10",
+        adAccountName: "Account 10",
+        metaCampaignId: "mc10",
+        campaignName: "Campaign 10",
+        metaLeads: 10,
+        webLeads: 8,
+        gap: 2,
+        spend: "2000",
+        metaConversionValue: "5000",
+        metaRoas: "2.5",
+        status: "COMPLETE",
+      });
+    });
+
+    it("D8 — query count remains structurally constant (max 4 queries)", async () => {
+      queueExecuteResults(
+        [
+          { landing_page_id: "lp1", has_confirmed_coverage: true, landing_page_name: "Page 1" },
+        ],
+        [
+          { landing_page_id: "lp1", success_revenue: "100", waiting_revenue: "0", success_leads: 1, waiting_leads: 0 },
+        ],
+        [
+          { id: "snap1", landing_page_id: "lp1", captured_at: "2026-09-01T10:00:00Z" },
+        ],
+        [
+          {
+            snapshot_id: "snap1",
+            meta_leads: 1,
+            spend: "50",
+            meta_conversion_value: "100",
+            website_leads: 1,
+            meta_campaign_id: "mc1",
+            campaign_name: "C1",
+            ad_account_id: "aa1",
+            ad_account_name: "A1",
+          },
+        ],
+      );
+      await service.getDashboardReport("2026-09-01");
+      expect(vi.mocked(db.execute)).toHaveBeenCalledTimes(4);
+    });
+  });
 });

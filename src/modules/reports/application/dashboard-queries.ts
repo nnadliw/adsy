@@ -95,10 +95,10 @@ export class DashboardQueriesService {
       SELECT
         ea.landing_page_id,
         ea.has_confirmed_coverage,
-        COALESCE(lp.name, ea.landing_page_id) AS landing_page_name
+        COALESCE(lp.name, ea.landing_page_id::text) AS landing_page_name
       FROM evidence_agg ea
       LEFT JOIN landing_pages lp ON ea.landing_page_id = lp.id
-      ORDER BY COALESCE(lp.name, ea.landing_page_id) ASC, ea.landing_page_id ASC
+      ORDER BY COALESCE(lp.name, ea.landing_page_id::text) ASC, ea.landing_page_id ASC
     `;
 
     const universeRows = (await db.execute(universeSql)) as unknown as Array<{
