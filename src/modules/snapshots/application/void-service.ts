@@ -28,6 +28,9 @@ export async function voidPixelSnapshot(
   if (!trimmedReason) {
     throw new Error("SNAPSHOT_VOID_REASON_INVALID");
   }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.snapshotId)) {
+    throw new Error("SNAPSHOT_NOT_FOUND");
+  }
 
   const result = await db.transaction(async (tx) => {
     const rows = await tx

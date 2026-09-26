@@ -114,6 +114,10 @@ export class ImportQueriesService {
     }
 
     try {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId)) {
+        return null;
+      }
+
       const batchRes = await db
         .select({
           id: importBatches.id,

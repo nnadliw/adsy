@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { requirePermission } from "@/modules/auth/session";
 import { db } from "@/db/client";
 import { landingPages } from "@/db/schema/master-data";
@@ -60,8 +61,7 @@ export default async function TransactionAuditPage({
     errorType = "missing_landing_page";
     errorMessage = "Landing Page belum dipilih.";
   } else if (!UUID_REGEX.test(rawLandingPageId)) {
-    errorType = "invalid_request";
-    errorMessage = "ID Landing Page tidak valid. Format harus UUID.";
+    notFound();
   }
 
   // 2. Date validation (only evaluate if not already errored)
@@ -130,8 +130,7 @@ export default async function TransactionAuditPage({
   // 6. Meta Campaign ID filter validation
   if (!errorType && rawMetaCampaignId) {
     if (!UUID_REGEX.test(rawMetaCampaignId)) {
-      errorType = "invalid_request";
-      errorMessage = "Parameter metaCampaignId tidak valid.";
+      notFound();
     }
   }
 

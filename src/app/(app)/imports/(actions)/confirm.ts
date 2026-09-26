@@ -13,6 +13,10 @@ export async function confirmWebsiteImportAction(batchId: string) {
     throw new Error("Unauthorized access");
   }
 
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId)) {
+    throw new Error("Invalid batch ID");
+  }
+
   const service = new ConfirmWebsiteImportService();
   const result = await service.confirmBatch(batchId, session.user.id);
 

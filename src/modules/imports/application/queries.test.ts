@@ -35,7 +35,7 @@ describe("ImportQueriesService", () => {
         offset: vi.fn().mockReturnThis(),
       };
 
-      const mockResult = [{ id: "batch-1", fileName: "test.xlsx" }];
+      const mockResult = [{ id: "550e8400-e29b-41d4-a716-446655440000", fileName: "test.xlsx" }];
       mockQuery.offset.mockResolvedValueOnce(mockResult);
 
       const mockCountQuery = {
@@ -161,12 +161,12 @@ describe("ImportQueriesService", () => {
       };
       vi.mocked(db.select).mockReturnValueOnce(mockQuery as unknown as never);
 
-      const res = await service.getBatchDetail("user-1", "non-existent");
+      const res = await service.getBatchDetail("user-1", "550e8400-e29b-41d4-a716-446655440001");
       expect(res).toBeNull();
     });
 
     it("returns batch detail successfully", async () => {
-      const mockResult = [{ id: "batch-1", stagedData: {} }];
+      const mockResult = [{ id: "550e8400-e29b-41d4-a716-446655440000", stagedData: {} }];
       const mockQuery = {
         from: vi.fn().mockReturnThis(),
         leftJoin: vi.fn().mockReturnThis(),
@@ -175,7 +175,7 @@ describe("ImportQueriesService", () => {
       };
       vi.mocked(db.select).mockReturnValueOnce(mockQuery as unknown as never);
 
-      const res = await service.getBatchDetail("user-1", "batch-1");
+      const res = await service.getBatchDetail("user-1", "550e8400-e29b-41d4-a716-446655440000");
       expect(res).toBe(mockResult[0]);
     });
   });

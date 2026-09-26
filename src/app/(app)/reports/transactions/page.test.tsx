@@ -175,18 +175,15 @@ describe("TransactionAuditPage (Server Component)", () => {
   });
 
   it("U6: Malformed landingPageId (non-UUID) produces controlled invalid_request state", async () => {
-    const jsx = await TransactionAuditPage({
-      searchParams: Promise.resolve({
-        landingPageId: "not-a-valid-uuid",
-        businessDate: "2026-09-19",
-        metric: "websiteRevenue",
-      }),
-    });
-    render(jsx);
-
-    expect(mockGetTransactionAudit).not.toHaveBeenCalled();
-    expect(screen.getByTestId("error-type").textContent).toBe("invalid_request");
-    expect(screen.getByTestId("error-message").textContent).toContain("UUID");
+    await expect(
+      TransactionAuditPage({
+        searchParams: Promise.resolve({
+          landingPageId: "not-a-valid-uuid",
+          businessDate: "2026-09-19",
+          metric: "websiteRevenue",
+        }),
+      })
+    ).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
   });
 
   it("U7: Missing date parameters produces controlled invalid_request state", async () => {
@@ -309,18 +306,16 @@ describe("TransactionAuditPage (Server Component)", () => {
   });
 
   it("U14: Invalid metaCampaignId produces controlled invalid_request state", async () => {
-    const jsx = await TransactionAuditPage({
-      searchParams: Promise.resolve({
-        landingPageId: validLpId,
-        businessDate: "2026-09-19",
-        metric: "websiteRevenue",
-        metaCampaignId: "not-a-uuid",
-      }),
-    });
-    render(jsx);
-
-    expect(mockGetTransactionAudit).not.toHaveBeenCalled();
-    expect(screen.getByTestId("error-type").textContent).toBe("invalid_request");
+    await expect(
+      TransactionAuditPage({
+        searchParams: Promise.resolve({
+          landingPageId: validLpId,
+          businessDate: "2026-09-19",
+          metric: "websiteRevenue",
+          metaCampaignId: "not-a-uuid",
+        }),
+      })
+    ).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
   });
 
   it("U15: Valid request invokes service with exact parameters and passes landingPageName", async () => {

@@ -5,7 +5,6 @@ import { revalidatePath } from "next/cache";
 import { ApplicationError } from "@/lib/errors";
 import { PERMISSIONS } from "@/modules/auth/permissions";
 import {
-  getCurrentSession,
   requirePermission,
   requireSession,
 } from "@/modules/auth/session";
@@ -102,10 +101,7 @@ async function getMappingActor() {
 }
 
 async function getActor() {
-  const session = await getCurrentSession();
-  if (!session?.user) {
-    throw new Error("Unauthorized");
-  }
+  const session = await requirePermission(PERMISSIONS.MANAGE_MASTER_DATA);
   return {
     userId: session.user.id,
     role: session.user.role as "ADMIN" | "OPERATOR",

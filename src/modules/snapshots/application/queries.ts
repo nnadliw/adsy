@@ -195,6 +195,10 @@ export class SnapshotQueriesService {
   async getSnapshotDetail(snapshotId: string): Promise<SnapshotDetail> {
     await requirePermission("operate:snapshots");
 
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(snapshotId)) {
+      throw new Error("SNAPSHOT_NOT_FOUND");
+    }
+
     const snapshotRows = await db
       .select({
         snapshot: pixelSnapshots,

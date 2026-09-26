@@ -134,7 +134,7 @@ describe("SnapshotQueriesService", () => {
         [
           {
             snapshot: {
-              id: "s-1",
+              id: "550e8400-e29b-41d4-a716-446655440001",
               landingPageId: "lp-1",
               businessDate: "2023-01-01",
               capturedAt: new Date(),
@@ -152,13 +152,13 @@ describe("SnapshotQueriesService", () => {
           },
           {
             snapshot: {
-              id: "s-2",
+              id: "550e8400-e29b-41d4-a716-446655440002",
               landingPageId: "lp-1",
               businessDate: "2023-01-01",
               capturedAt: new Date(),
               status: "VOID",
               createdBy: "u-1",
-              replacesSnapshotId: "s-1",
+              replacesSnapshotId: "550e8400-e29b-41d4-a716-446655440001",
               voidedAt: new Date(),
               voidedBy: "u-2",
               voidReason: "mistake",
@@ -185,29 +185,29 @@ describe("SnapshotQueriesService", () => {
   describe("getSnapshotDetail", () => {
     it("D1 VALID readable & D2 VOID readable & D3 not found & D15 replacement metadata", async () => {
       setMockDbResults([[]]);
-      await expect(service.getSnapshotDetail("unknown")).rejects.toThrow(
+      await expect(service.getSnapshotDetail("550e8400-e29b-41d4-a716-446655440000")).rejects.toThrow(
         "SNAPSHOT_NOT_FOUND",
       ); // D3
 
       setMockDbResults([
         [
           {
-            snapshot: { id: "s-1", status: "VALID" },
+            snapshot: { id: "550e8400-e29b-41d4-a716-446655440001", status: "VALID" },
             landingPageName: "LP",
-            replacementSnapshotId: "s-2",
+            replacementSnapshotId: "550e8400-e29b-41d4-a716-446655440002",
           },
         ],
         [],
         [{ count: "1" }],
       ]);
-      const res = await service.getSnapshotDetail("s-1");
+      const res = await service.getSnapshotDetail("550e8400-e29b-41d4-a716-446655440001");
       expect(res.status).toBe("VALID"); // D1
-      expect(res.replacementSnapshotId).toBe("s-2"); // D15
+      expect(res.replacementSnapshotId).toBe("550e8400-e29b-41d4-a716-446655440002"); // D15
 
       setMockDbResults([
         [
           {
-            snapshot: { id: "s-3", status: "VOID" },
+            snapshot: { id: "550e8400-e29b-41d4-a716-446655440003", status: "VOID" },
             landingPageName: "LP",
             replacementSnapshotId: null,
           },
@@ -215,7 +215,7 @@ describe("SnapshotQueriesService", () => {
         [],
         [{ count: "1" }],
       ]);
-      const res2 = await service.getSnapshotDetail("s-3");
+      const res2 = await service.getSnapshotDetail("550e8400-e29b-41d4-a716-446655440003");
       expect(res2.status).toBe("VOID"); // D2
     });
 
@@ -223,7 +223,7 @@ describe("SnapshotQueriesService", () => {
       setMockDbResults([
         [
           {
-            snapshot: { id: "s-1", status: "VALID" },
+            snapshot: { id: "550e8400-e29b-41d4-a716-446655440001", status: "VALID" },
             landingPageName: "LP",
             replacementSnapshotId: null,
           },
@@ -257,7 +257,7 @@ describe("SnapshotQueriesService", () => {
         [{ count: "42" }],
       ]);
 
-      const res = await service.getSnapshotDetail("s-1");
+      const res = await service.getSnapshotDetail("550e8400-e29b-41d4-a716-446655440001");
       expect(res.items).toHaveLength(2);
 
       const item1 = res.items[0];
@@ -278,7 +278,7 @@ describe("SnapshotQueriesService", () => {
       setMockDbResults([
         [
           {
-            snapshot: { id: "s-1", status: "VALID" },
+            snapshot: { id: "550e8400-e29b-41d4-a716-446655440001", status: "VALID" },
             landingPageName: "LP",
             replacementSnapshotId: null,
           },
@@ -336,7 +336,7 @@ describe("SnapshotQueriesService", () => {
         [{ count: "1" }],
       ]);
 
-      const res = await service.getSnapshotDetail("s-1");
+      const res = await service.getSnapshotDetail("550e8400-e29b-41d4-a716-446655440001");
       expect(res.items[0].roas).toBe("1.5"); // D8
       expect(res.items[1].roas).toBe("0.3333"); // D9 truncates to 4 decimals, trailing zeros removed (e.g. 1/3 = .3333)
       expect(res.items[2].roas).toBeNull(); // D10
@@ -349,7 +349,7 @@ describe("SnapshotQueriesService", () => {
       setMockDbResults([
         [
           {
-            id: "s-1",
+            id: "550e8400-e29b-41d4-a716-446655440001",
             landingPageId: "lp-1",
             businessDate: "2023-01-01",
             capturedAt: new Date(),

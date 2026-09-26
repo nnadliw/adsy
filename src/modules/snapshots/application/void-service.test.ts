@@ -60,10 +60,10 @@ describe("voidPixelSnapshot", () => {
   });
 
   it("V5 valid reason trimmed", async () => {
-    mockRows = [{ id: "s-1", status: "VALID" }];
+    mockRows = [{ id: "550e8400-e29b-41d4-a716-446655440000", status: "VALID" }];
     mockUpdatedRows = [
       {
-        id: "s-1",
+        id: "550e8400-e29b-41d4-a716-446655440000",
         status: "VOID",
         voidedAt: new Date(),
         voidedBy: "u-1",
@@ -72,7 +72,7 @@ describe("voidPixelSnapshot", () => {
     ];
 
     await voidPixelSnapshot(
-      { snapshotId: "s-1", reason: " mistake  " },
+      { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: " mistake  " },
       { actorUserId: "u-1" },
     );
 
@@ -86,7 +86,7 @@ describe("voidPixelSnapshot", () => {
   it("V6 blank reason rejected", async () => {
     await expect(
       voidPixelSnapshot(
-        { snapshotId: "s-1", reason: "" },
+        { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "" },
         { actorUserId: "u-1" },
       ),
     ).rejects.toThrow("SNAPSHOT_VOID_REASON_INVALID");
@@ -95,7 +95,7 @@ describe("voidPixelSnapshot", () => {
   it("V7 whitespace-only reason rejected", async () => {
     await expect(
       voidPixelSnapshot(
-        { snapshotId: "s-1", reason: "   " },
+        { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "   " },
         { actorUserId: "u-1" },
       ),
     ).rejects.toThrow("SNAPSHOT_VOID_REASON_INVALID");
@@ -105,27 +105,27 @@ describe("voidPixelSnapshot", () => {
     mockRows = []; // not found
     await expect(
       voidPixelSnapshot(
-        { snapshotId: "s-1", reason: "x" },
+        { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "x" },
         { actorUserId: "u-1" },
       ),
     ).rejects.toThrow("SNAPSHOT_NOT_FOUND");
   });
 
   it("V9 already VOID -> SNAPSHOT_ALREADY_VOID", async () => {
-    mockRows = [{ id: "s-1", status: "VOID" }];
+    mockRows = [{ id: "550e8400-e29b-41d4-a716-446655440000", status: "VOID" }];
     await expect(
       voidPixelSnapshot(
-        { snapshotId: "s-1", reason: "x" },
+        { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "x" },
         { actorUserId: "u-1" },
       ),
     ).rejects.toThrow("SNAPSHOT_ALREADY_VOID");
   });
 
   it("V10 already VOID metadata not rewritten", async () => {
-    mockRows = [{ id: "s-1", status: "VOID" }];
+    mockRows = [{ id: "550e8400-e29b-41d4-a716-446655440000", status: "VOID" }];
     await expect(
       voidPixelSnapshot(
-        { snapshotId: "s-1", reason: "new reason" },
+        { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "new reason" },
         { actorUserId: "u-1" },
       ),
     ).rejects.toThrow("SNAPSHOT_ALREADY_VOID");
@@ -133,10 +133,10 @@ describe("voidPixelSnapshot", () => {
   });
 
   it("V11 target selected FOR UPDATE", async () => {
-    mockRows = [{ id: "s-1", status: "VALID" }];
+    mockRows = [{ id: "550e8400-e29b-41d4-a716-446655440000", status: "VALID" }];
     mockUpdatedRows = [
       {
-        id: "s-1",
+        id: "550e8400-e29b-41d4-a716-446655440000",
         status: "VOID",
         voidedAt: new Date(),
         voidedBy: "u-1",
@@ -144,7 +144,7 @@ describe("voidPixelSnapshot", () => {
       },
     ];
     await voidPixelSnapshot(
-      { snapshotId: "s-1", reason: "x" },
+      { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "x" },
       { actorUserId: "u-1" },
     );
 
@@ -153,10 +153,10 @@ describe("voidPixelSnapshot", () => {
 
   it("V12 status checked from locked row", async () => {
     // Structural proof: select() is done on `tx`, then status is checked on the `tx` returned row.
-    mockRows = [{ id: "s-1", status: "VALID" }];
+    mockRows = [{ id: "550e8400-e29b-41d4-a716-446655440000", status: "VALID" }];
     mockUpdatedRows = [
       {
-        id: "s-1",
+        id: "550e8400-e29b-41d4-a716-446655440000",
         status: "VOID",
         voidedAt: new Date(),
         voidedBy: "u-1",
@@ -164,7 +164,7 @@ describe("voidPixelSnapshot", () => {
       },
     ];
     await voidPixelSnapshot(
-      { snapshotId: "s-1", reason: "x" },
+      { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "x" },
       { actorUserId: "u-1" },
     );
 
@@ -174,10 +174,10 @@ describe("voidPixelSnapshot", () => {
   });
 
   it("V13 successful update writes exactly: status, voidedAt, voidedBy, voidReason & V14 no item mutation & V15 no membership mutation", async () => {
-    mockRows = [{ id: "s-1", status: "VALID" }];
+    mockRows = [{ id: "550e8400-e29b-41d4-a716-446655440000", status: "VALID" }];
     mockUpdatedRows = [
       {
-        id: "s-1",
+        id: "550e8400-e29b-41d4-a716-446655440000",
         status: "VOID",
         voidedAt: new Date(),
         voidedBy: "u-1",
@@ -186,7 +186,7 @@ describe("voidPixelSnapshot", () => {
     ];
 
     await voidPixelSnapshot(
-      { snapshotId: "s-1", reason: "reason" },
+      { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "reason" },
       { actorUserId: "u-1" },
     );
 
@@ -200,10 +200,10 @@ describe("voidPixelSnapshot", () => {
   });
 
   it("V16 no LP advisory lock & V17 no attribution/capture pipeline invocation", async () => {
-    mockRows = [{ id: "s-1", status: "VALID" }];
+    mockRows = [{ id: "550e8400-e29b-41d4-a716-446655440000", status: "VALID" }];
     mockUpdatedRows = [
       {
-        id: "s-1",
+        id: "550e8400-e29b-41d4-a716-446655440000",
         status: "VOID",
         voidedAt: new Date(),
         voidedBy: "u-1",
@@ -212,17 +212,17 @@ describe("voidPixelSnapshot", () => {
     ];
 
     await voidPixelSnapshot(
-      { snapshotId: "s-1", reason: "reason" },
+      { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "reason" },
       { actorUserId: "u-1" },
     );
     // Nothing else called
   });
 
   it("V18 audit attempted after successful transaction", async () => {
-    mockRows = [{ id: "s-1", status: "VALID" }];
+    mockRows = [{ id: "550e8400-e29b-41d4-a716-446655440000", status: "VALID" }];
     mockUpdatedRows = [
       {
-        id: "s-1",
+        id: "550e8400-e29b-41d4-a716-446655440000",
         status: "VOID",
         voidedAt: new Date(),
         voidedBy: "u-1",
@@ -231,17 +231,17 @@ describe("voidPixelSnapshot", () => {
     ];
 
     await voidPixelSnapshot(
-      { snapshotId: "s-1", reason: "reason" },
+      { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "reason" },
       { actorUserId: "u-1" },
     );
     expect(db.insert).toHaveBeenCalled();
   });
 
   it("V19 audit failure does not fail successful VOID", async () => {
-    mockRows = [{ id: "s-1", status: "VALID" }];
+    mockRows = [{ id: "550e8400-e29b-41d4-a716-446655440000", status: "VALID" }];
     mockUpdatedRows = [
       {
-        id: "s-1",
+        id: "550e8400-e29b-41d4-a716-446655440000",
         status: "VOID",
         voidedAt: new Date(),
         voidedBy: "u-1",
@@ -251,7 +251,7 @@ describe("voidPixelSnapshot", () => {
     mockAuditError = new Error("Audit failure");
 
     const result = await voidPixelSnapshot(
-      { snapshotId: "s-1", reason: "reason" },
+      { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "reason" },
       { actorUserId: "u-1" },
     );
     expect(result.status).toBe("VOID"); // Success!
@@ -261,7 +261,7 @@ describe("voidPixelSnapshot", () => {
     mockTxError = new Error("DB Error");
     await expect(
       voidPixelSnapshot(
-        { snapshotId: "s-1", reason: "x" },
+        { snapshotId: "550e8400-e29b-41d4-a716-446655440000", reason: "x" },
         { actorUserId: "u-1" },
       ),
     ).rejects.toThrow("DB Error");
