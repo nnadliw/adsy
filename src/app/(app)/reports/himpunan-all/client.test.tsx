@@ -56,6 +56,100 @@ describe("HimpunanReportClient", () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("E7, E8, E34: Renders Export Excel button that preserves filters but strips page parameter", async () => {
+    // Mock global fetch and URL API for download
+    const mockBlob = new Blob(["mock"], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const mockResponse = {
+      ok: true,
+      blob: vi.fn().mockResolvedValue(mockBlob),
+      headers: new Headers({
+        "Content-Disposition": 'attachment; filename="himpunan-all_2026-09-01_2026-09-05.xlsx"',
+      }),
+    };
+    global.fetch = vi.fn().mockResolvedValue(mockResponse as unknown as Response);
+
+    const mockCreateObjectURL = vi.fn().mockReturnValue("blob:mock-url");
+    const mockRevokeObjectURL = vi.fn();
+    window.URL.createObjectURL = mockCreateObjectURL;
+    window.URL.revokeObjectURL = mockRevokeObjectURL;
+
+    // Provide active filters including 'page'
+    vi.mocked(useSearchParams).mockReturnValue(
+      new URLSearchParams("lp=lp-1&dateFrom=2026-09-01&dateTo=2026-09-05&page=3") as never,
+    );
+
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 3,
+      pageSize: 20,
+      total: 50,
+      totalPages: 3,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{
+          lp: "lp-1",
+          dateFrom: "2026-09-01",
+          dateTo: "2026-09-05",
+          page: 3,
+        }}
+      />,
+    );
+
+    const exportBtn = screen.getByRole("button", { name: /Export Excel/i });
+    expect(exportBtn).toBeDefined();
+
+    fireEvent.click(exportBtn);
+
+    // Wait for the async logic to execute
+    await screen.findByRole("button", { name: /Export Excel/i });
+
+    // Expect fetch to be called with correct URL (NO page=3)
+    expect(global.fetch).toHaveBeenCalledWith("/api/reports/himpunan-all/export?lp=lp-1&dateFrom=2026-09-01&dateTo=2026-09-05");
+    expect(mockResponse.blob).toHaveBeenCalled();
+    expect(mockCreateObjectURL).toHaveBeenCalledWith(mockBlob);
+    expect(mockRevokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
+  });
+
+  it("handles export failure gracefully without leaking object URLs", async () => {
+    const alertMock = vi.fn();
+    window.alert = alertMock;
+    const mockRevokeObjectURL = vi.fn();
+    window.URL.revokeObjectURL = mockRevokeObjectURL;
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      text: vi.fn().mockResolvedValue("Export limit exceeded"),
+    } as unknown as Response);
+
+    const reportData: PaginatedReport<DailyReportRow> = {
+      rows: [sampleRow],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    };
+
+    render(
+      <HimpunanReportClient
+        landingPages={mockLandingPages}
+        reportData={reportData}
+        filters={{}}
+      />,
+    );
+
+    const exportBtn = screen.getByRole("button", { name: /Export Excel/i });
+    fireEvent.click(exportBtn);
+
+    await screen.findByRole("button", { name: /Export Excel/i });
+
+    expect(alertMock).toHaveBeenCalledWith("Gagal mengekspor data: Export limit exceeded");
   });
 
   it("U6, U7, U28, U29: Renders 19 table columns with grouped headers, DD-MM-YYYY date, and LP name in horizontal container", () => {
@@ -495,12 +589,6 @@ describe("HimpunanReportClient", () => {
     expect(screen.queryByText("Replace")).toBeNull();
     expect(screen.queryByText("Void")).toBeNull();
     expect(screen.queryByText("Hapus")).toBeNull();
-
-    // No export buttons
-    expect(screen.queryByText("Export")).toBeNull();
-    expect(screen.queryByText("Download")).toBeNull();
-    expect(screen.queryByText("CSV")).toBeNull();
-    expect(screen.queryByText("Excel")).toBeNull();
 
     // No detail actions
     expect(screen.queryByText("Lihat Detail")).toBeNull();

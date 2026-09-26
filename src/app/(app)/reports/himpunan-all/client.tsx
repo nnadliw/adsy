@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { formatRupiah } from "@/lib/money";
 import { formatBusinessDateDisplay } from "@/modules/snapshots/presentation/formatters";
 import type {
@@ -58,6 +59,7 @@ export function HimpunanReportClient({
 }: HimpunanReportClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [isExporting, setIsExporting] = useState(false);
 
   const hasActiveFilters = Boolean(
     filters.lp || filters.dateFrom || filters.dateTo,
@@ -76,6 +78,44 @@ export function HimpunanReportClient({
 
   const handleResetFilters = () => {
     router.replace("/reports/himpunan-all");
+  };
+
+  const handleExport = async () => {
+    try {
+      setIsExporting(true);
+      const params = new URLSearchParams(searchParams?.toString() ?? "");
+      params.delete("page");
+
+      const response = await fetch(`/api/reports/himpunan-all/export?${params.toString()}`);
+      if (!response.ok) {
+        throw new Error(await response.text());
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+
+      let filename = "himpunan-all.xlsx";
+      const contentDisposition = response.headers.get("Content-Disposition");
+      if (contentDisposition && contentDisposition.includes("filename=")) {
+        filename = contentDisposition.split("filename=")[1].replace(/"/g, "");
+      } else if (filters.dateFrom && filters.dateTo) {
+        filename = `himpunan-all_${filters.dateFrom}_${filters.dateTo}.xlsx`;
+      } else if (filters.dateFrom) {
+        filename = `himpunan-all_${filters.dateFrom}.xlsx`;
+      }
+
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: unknown) {
+      alert("Gagal mengekspor data: " + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const buildDetailUrl = (
@@ -126,8 +166,23 @@ export function HimpunanReportClient({
             Laporan rekonsiliasi harian data website dan iklan Meta.
           </p>
         </div>
-        {hasActiveFilters && (
-          <div>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={isExporting}
+            className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
+          >
+            {isExporting ? (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+            ) : (
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+            )}
+            Export Excel
+          </button>
+          {hasActiveFilters && (
             <button
               type="button"
               onClick={handleResetFilters}
@@ -135,8 +190,8 @@ export function HimpunanReportClient({
             >
               Reset Filter
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Filter Bar */}
