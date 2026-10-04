@@ -2,12 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { uploadWebsiteWorkbookAction } from "./upload";
 import * as sessionModule from "@/modules/auth/session";
 import { db } from "@/db/client";
-import { LocalDiskWorkbookStorage } from "@/modules/imports/infrastructure/local-storage";
 import * as parser from "@/modules/imports/domain/workbook-parser";
-
-// Use vi.hoisted to ensure mocks are initialized before the module is imported
-const mockStorageStore = vi.hoisted(() => vi.fn());
-const mockStorageRemove = vi.hoisted(() => vi.fn());
 
 // Mock dependencies
 vi.mock("@/modules/auth/session", () => ({
@@ -39,14 +34,7 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-vi.mock("@/modules/imports/infrastructure/local-storage", () => {
-  return {
-    LocalDiskWorkbookStorage: class {
-      store = mockStorageStore;
-      remove = mockStorageRemove;
-    },
-  };
-});
+// removed storage mock
 
 describe("uploadWebsiteWorkbookAction", () => {
   beforeEach(() => {
@@ -118,7 +106,6 @@ describe("uploadWebsiteWorkbookAction", () => {
     const result = await uploadWebsiteWorkbookAction(null, formData);
 
     expect(result).toEqual({ error: "Missing REQUIRED headers" });
-    expect(mockStorageStore).not.toHaveBeenCalled();
     expect(db.insert).not.toHaveBeenCalled();
   });
 
@@ -189,10 +176,7 @@ describe("uploadWebsiteWorkbookAction", () => {
       sourceExportTimestamp: new Date(),
     });
 
-    mockStorageStore.mockResolvedValueOnce({
-      fileName: "valid.xlsx",
-      storageKey: "wb_123.xlsx",
-    });
+// storage store mock removed
 
     // Mock DB insert to throw
     vi.mocked(db.insert).mockImplementationOnce(() => {
@@ -202,7 +186,6 @@ describe("uploadWebsiteWorkbookAction", () => {
     const result = await uploadWebsiteWorkbookAction(null, formData);
 
     expect(result).toEqual({ error: "Failed to create import batch record" });
-    expect(mockStorageRemove).toHaveBeenCalledWith("wb_123.xlsx");
   });
 
   it("duplicate uploads produce distinct batch IDs/storage keys", async () => {
@@ -268,10 +251,6 @@ describe("uploadWebsiteWorkbookAction", () => {
     });
 
     // Upload 1
-    mockStorageStore.mockResolvedValueOnce({
-      fileName: "same.xlsx",
-      storageKey: "wb_uuid_A.xlsx",
-    });
     vi.mocked(db.insert).mockReturnValue({
       values: vi.fn().mockReturnValue({
         returning: vi.fn().mockResolvedValue([{ id: "batch-1" }]),
@@ -293,10 +272,6 @@ describe("uploadWebsiteWorkbookAction", () => {
     );
 
     // Upload 2 (same file content)
-    mockStorageStore.mockResolvedValueOnce({
-      fileName: "same.xlsx",
-      storageKey: "wb_uuid_B.xlsx", // Distinct storage key!
-    });
     vi.mocked(db.insert).mockReturnValue({
       values: vi.fn().mockReturnValue({
         returning: vi.fn().mockResolvedValue([{ id: "batch-2" }]),
@@ -317,8 +292,7 @@ describe("uploadWebsiteWorkbookAction", () => {
       "REDIRECT:/imports/batch-2",
     );
 
-    // the actual distinct mock store calls have run!
-    expect(mockStorageStore).toHaveBeenCalledTimes(2);
+// removed storage check
   });
 
   describe("Date validation (B1-B4)", () => {

@@ -9,12 +9,11 @@ import { landingPages } from "@/db/schema/master-data";
 import { eq } from "drizzle-orm";
 
 import { getCurrentSession } from "@/modules/auth/session";
-import { LocalDiskWorkbookStorage } from "@/modules/imports/infrastructure/local-storage";
 import { parseWebsiteWorkbook } from "@/modules/imports/domain/workbook-parser";
 import type { StagedDataInput } from "@/modules/imports/domain/staging-schema";
 
-const storage = new LocalDiskWorkbookStorage();
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+// removed LocalDiskWorkbookStorage
+const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4 MB
 
 export async function uploadWebsiteWorkbookAction(
   prevState: any,
@@ -43,7 +42,7 @@ export async function uploadWebsiteWorkbookAction(
   }
 
   if (file.size > MAX_FILE_SIZE) {
-    return { error: "File exceeds 5MB limit" };
+    return { error: "File exceeds 4MB limit" };
   }
 
   if (!file.name.endsWith(".xlsx")) {
@@ -139,23 +138,9 @@ export async function uploadWebsiteWorkbookAction(
     rows: stagedRows,
   };
 
-  // Store file safely
-  let storedFile;
-  try {
-    storedFile = await storage.store({
-      metadata: {
-        fileName: file.name,
-        contentType:
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        byteSize: file.size,
-        sha256: "", // Hash not required yet but can be calculated if needed
-      },
-      content: buffer,
-    });
-  } catch (err) {
-    console.error("Storage error:", err);
-    return { error: "Failed to store the uploaded file securely" };
-  }
+  // Workbook storage is no longer operationally required since staging data is persisted
+  // and Vercel ephemeral filesystem does not support local writes.
+  const storageKey = `in-memory_${crypto.randomUUID()}`;
 
   let batchId: string;
 
@@ -165,8 +150,8 @@ export async function uploadWebsiteWorkbookAction(
         .insert(importBatches)
         .values({
           landingPageId: lp.id,
-          fileName: storedFile.fileName,
-          storageKey: storedFile.storageKey,
+          fileName: file.name,
+          storageKey: storageKey,
           fileTimestamp: parseResult.sourceExportTimestamp || null,
           coverageBusinessDate,
           uploadedBy: session.user.id,
@@ -187,7 +172,7 @@ export async function uploadWebsiteWorkbookAction(
         entityType: "importBatches",
         entityId: newBatchId,
         metadata: {
-          fileName: storedFile.fileName,
+          fileName: file.name,
           totalRows: parseResult.totalTransactionRows,
         },
       });
@@ -196,8 +181,6 @@ export async function uploadWebsiteWorkbookAction(
     });
   } catch (err) {
     console.error("Database insert error:", err);
-    // Cleanup best-effort
-    await storage.remove(storedFile.storageKey);
     return { error: "Failed to create import batch record" };
   }
 
