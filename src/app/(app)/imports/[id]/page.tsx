@@ -97,9 +97,7 @@ export default async function BatchDetailPage({
           </div>
         </div>
         <div className="flex gap-3 items-center">
-          {batch.status === "PENDING_REVIEW" && (
-            <ConfirmForm batchId={batch.id} />
-          )}
+          <ConfirmForm batchId={batch.id} status={batch.status} />
         </div>
       </div>
 

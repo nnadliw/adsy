@@ -14,7 +14,7 @@ import type {
 import type { CanonicalWebsiteTransaction } from "../domain/types";
 
 export class ConfirmWebsiteImportService {
-  async confirmBatch(batchId: string, userId: string): Promise<string> {
+  async confirmBatch(batchId: string, _userId: string): Promise<string> {
     return await db.transaction(async (tx) => {
       // 1. Lock batch for update
       const batch = await tx.query.importBatches.findFirst({
@@ -30,8 +30,7 @@ export class ConfirmWebsiteImportService {
         sql`SELECT id, status, "staged_data", "file_timestamp", "valid_count", "coverage_business_date" FROM import_batches WHERE id = ${batchId} FOR UPDATE`,
       );
 
-      const lockedBatch = (lockedBatchRes as any).rows[0] as
-        Record<string, unknown> | undefined;
+      const lockedBatch = (lockedBatchRes as unknown as Record<string, unknown>[])[0];
       if (!lockedBatch) throw new Error("Batch not found during lock");
 
       if (lockedBatch.status === "CONFIRMED") {
@@ -261,7 +260,7 @@ export class ConfirmWebsiteImportService {
       if (toInsertVersions.length > 0) {
         // Map to exact version schema (strip invoiceId)
         const versionsPayload = toInsertVersions.map((v) => {
-          const { invoiceId, ...rest } = v;
+          const { invoiceId: _invoiceId, ...rest } = v;
           return rest;
         });
         await tx.insert(websiteTransactionVersions).values(versionsPayload);

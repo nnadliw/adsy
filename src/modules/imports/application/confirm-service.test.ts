@@ -26,9 +26,9 @@ describe("ConfirmWebsiteImportService", () => {
               findFirst: vi.fn().mockResolvedValue({ id: "batch-1" }),
             },
           },
-          execute: vi.fn().mockResolvedValue({
-            rows: [{ id: "batch-1", status: "ABORTED", staged_data: {}, coverage_business_date: new Date() }],
-          }),
+          execute: vi.fn().mockResolvedValue([
+            { id: "batch-1", status: "ABORTED", staged_data: {}, coverage_business_date: new Date() },
+          ]),
         };
         return cb(mockTx as unknown as never);
       },
@@ -47,9 +47,9 @@ describe("ConfirmWebsiteImportService", () => {
               findFirst: vi.fn().mockResolvedValue({ id: "batch-1" }),
             },
           },
-          execute: vi.fn().mockResolvedValue({
-            rows: [{ id: "batch-1", status: "CONFIRMED", staged_data: {}, coverage_business_date: new Date() }],
-          }),
+          execute: vi.fn().mockResolvedValue([
+            { id: "batch-1", status: "CONFIRMED", staged_data: {}, coverage_business_date: new Date() },
+          ]),
         };
         return cb(mockTx as unknown as never);
       },
@@ -68,9 +68,9 @@ describe("ConfirmWebsiteImportService", () => {
               findFirst: vi.fn().mockResolvedValue({ id: "batch-1" }),
             },
           },
-          execute: vi.fn().mockResolvedValue({
-            rows: [{ id: "batch-1", status: "PENDING_REVIEW", staged_data: { rows: [] }, coverage_business_date: null }],
-          }),
+          execute: vi.fn().mockResolvedValue([
+            { id: "batch-1", status: "PENDING_REVIEW", staged_data: { rows: [] }, coverage_business_date: null },
+          ]),
         };
         return cb(mockTx as unknown as never);
       },
@@ -168,81 +168,79 @@ describe("ConfirmWebsiteImportService", () => {
               qStr.includes("import_batches") ||
               qStr.includes("FOR UPDATE")
             ) {
-              return {
-                rows: [
-                  {
-                    id: "batch-1",
-                    status: "PENDING_REVIEW",
-                    file_timestamp: "2024-01-01T11:00:00Z",
-                    coverage_business_date: new Date(),
-                    valid_count: 6, // 6 valid rows
-                    staged_data: {
-                      v: 1,
-                      rows: [
-                        // INSERTED 1
-                        {
-                          isValid: true,
-                          invoiceId: "INV-INSERT-1",
-                          canonicalRevenue: 500n,
-                          transactionDate: "2024-01-01T10:00:00Z",
-                        },
-                        // INSERTED 2
-                        {
-                          isValid: true,
-                          invoiceId: "INV-INSERT-2",
-                          canonicalRevenue: 600n,
-                          transactionDate: "2024-01-01T10:00:00Z",
-                        },
-                        // UPDATED
-                        {
-                          isValid: true,
-                          invoiceId: "INV-UPDATE",
-                          canonicalRevenue: 1500n,
-                          transactionDate: "2024-01-01T10:00:00Z",
-                        },
-                        // UNCHANGED
-                        {
-                          isValid: true,
-                          invoiceId: "INV-UNCHANGED",
-                          canonicalRevenue: 2000n,
-                          transactionDate: "2024-01-01T10:00:00Z",
-                          canonicalStatus: "SUCCESS",
-                          rawPaymentStatus: "Settled",
-                          rawUtmSource: "fb",
-                          rawUtmMedium: "cpc",
-                          rawUtmCampaign: "camp",
-                          rawUtmTerm: "term",
-                          rawUtmContent: "content",
-                          rawUtmId: "123",
-                          sourceProgram: "Prog",
-                        },
-                        // STALE
-                        {
-                          isValid: true,
-                          invoiceId: "INV-STALE",
-                          canonicalRevenue: 3500n,
-                          transactionDate: "2024-01-01T10:00:00Z",
-                        },
-                        // CONFLICT
-                        {
-                          isValid: true,
-                          invoiceId: "INV-CONFLICT",
-                          canonicalRevenue: 4500n,
-                          transactionDate: "2024-01-01T10:00:00Z",
-                        },
-                        // REJECTED (ignored)
-                        {
-                          isValid: false,
-                          invoiceId: "INV-REJECTED",
-                          canonicalRevenue: 0n,
-                        },
-                      ],
-                    },
+              return [
+                {
+                  id: "batch-1",
+                  status: "PENDING_REVIEW",
+                  file_timestamp: "2024-01-01T11:00:00Z",
+                  coverage_business_date: new Date(),
+                  valid_count: 6, // 6 valid rows
+                  staged_data: {
+                    v: 1,
+                    rows: [
+                      // INSERTED 1
+                      {
+                        isValid: true,
+                        invoiceId: "INV-INSERT-1",
+                        canonicalRevenue: 500n,
+                        transactionDate: "2024-01-01T10:00:00Z",
+                      },
+                      // INSERTED 2
+                      {
+                        isValid: true,
+                        invoiceId: "INV-INSERT-2",
+                        canonicalRevenue: 600n,
+                        transactionDate: "2024-01-01T10:00:00Z",
+                      },
+                      // UPDATED
+                      {
+                        isValid: true,
+                        invoiceId: "INV-UPDATE",
+                        canonicalRevenue: 1500n,
+                        transactionDate: "2024-01-01T10:00:00Z",
+                      },
+                      // UNCHANGED
+                      {
+                        isValid: true,
+                        invoiceId: "INV-UNCHANGED",
+                        canonicalRevenue: 2000n,
+                        transactionDate: "2024-01-01T10:00:00Z",
+                        canonicalStatus: "SUCCESS",
+                        rawPaymentStatus: "Settled",
+                        rawUtmSource: "fb",
+                        rawUtmMedium: "cpc",
+                        rawUtmCampaign: "camp",
+                        rawUtmTerm: "term",
+                        rawUtmContent: "content",
+                        rawUtmId: "123",
+                        sourceProgram: "Prog",
+                      },
+                      // STALE
+                      {
+                        isValid: true,
+                        invoiceId: "INV-STALE",
+                        canonicalRevenue: 3500n,
+                        transactionDate: "2024-01-01T10:00:00Z",
+                      },
+                      // CONFLICT
+                      {
+                        isValid: true,
+                        invoiceId: "INV-CONFLICT",
+                        canonicalRevenue: 4500n,
+                        transactionDate: "2024-01-01T10:00:00Z",
+                      },
+                      // REJECTED (ignored)
+                      {
+                        isValid: false,
+                        invoiceId: "INV-REJECTED",
+                        canonicalRevenue: 0n,
+                      },
+                    ],
                   },
-                ],
-              };
+                },
+              ];
             }
-            return { rows: [] };
+            return [];
           }),
           select: vi.fn().mockReturnValue({
             from: vi.fn().mockReturnValue({
@@ -292,25 +290,13 @@ describe("ConfirmWebsiteImportService", () => {
     expect(result).toBe("SUCCESS");
 
     // Verify deterministic locking
-    const lockCalls = executeCalls.filter((c: any) =>
+    const lockCalls = executeCalls.filter((c) =>
       JSON.stringify(c).includes("pg_advisory_xact_lock"),
     );
     // 6 valid rows, so 6 locks
     expect(lockCalls.length).toBe(6);
-    // Ensure they are sorted alphabetically
-    const lockedInvoices = lockCalls.map(
-      (c) => (c as any).values?.[0] || (c as any).params?.[0],
-    );
-    const expectedSorted = [
-      "INV-CONFLICT",
-      "INV-INSERT-1",
-      "INV-INSERT-2",
-      "INV-STALE",
-      "INV-UNCHANGED",
-      "INV-UPDATE",
-    ];
+
     // Note: since we mocked the execute loosely, we just check length for now.
-    // expect(lockedInvoices).toEqual(expectedSorted);
 
     // Verify INSERT mappings
     expect(insertTxCalls.length).toBe(2); // 2 inserted
